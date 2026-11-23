@@ -10,19 +10,12 @@ import pandas as pd
 from signalbot import manage
 
 from . import ema_cross, signal as sg
-from .gold_pack import (AggressiveScalpStrategy, BollingerScalpStrategy, EMACrossoverStrategy, HFTEMAScalper,
-                        MACDSignalCrossStrategy, MeanReversionStrategy, MomentumBreakoutStrategy,
-                        RSIDivergenceStrategy, StochasticMomentumStrategy)
 
 NEED = {"M5": 150, "M15": 150, "H1": 300, "H4": 150}     # شموع مطلوبة لكل فريم
 MIN_BARS = {"M5": 60, "M15": 60, "H1": 220, "H4": 60}      # أقل عدد لتكون الـEMA200 وغيرها موثوقة
 CHECK_EVERY_S = 20
 COOLDOWN_S = 15 * 60
 MAX_SL = manage.MAX_SL_DIST
-PACK = {"ema_crossover": EMACrossoverStrategy, "hft_ema": HFTEMAScalper, "macd_cross": MACDSignalCrossStrategy,
-        "stochastic_momentum": StochasticMomentumStrategy, "momentum_breakout": MomentumBreakoutStrategy,
-        "mean_reversion": MeanReversionStrategy, "aggressive_scalp": AggressiveScalpStrategy,
-        "bollinger_scalp": BollingerScalpStrategy, "rsi_divergence": RSIDivergenceStrategy}
 
 
 def _frame(rows):
@@ -36,15 +29,7 @@ class _Run:
     def __init__(self, executor, journal, is_enabled, own_on=lambda: True, now=time.time, symbol="", strategy="ema_cross", tf="1h"):
         self.ex, self.j, self.is_enabled, self.own_on, self.now = executor, journal, is_enabled, own_on, now
         self.symbol = (symbol or "").strip()
-        self.pack = None
-        if str(strategy).startswith("pack:") and strategy[5:] in PACK:
-            self.pack = PACK[strategy[5:]]()
-            for k in list(self.pack.parameters):
-                if "cooldown" in k:
-                    self.pack.parameters[k] = 0          # الهدوء بالثواني خاص بالبوت الحي القديم؛ نستعمل هدوءنا
-            self.strategy = strategy
-        else:
-            self.strategy = strategy if strategy in ("ema_cross", "breakout") else "ema_cross"
+        self.strategy = strategy if strategy in ("ema_cross", "breakout") else "ema_cross"
         self.tf = tf if tf in ("15m", "1h") else "1h"
         self.state = {"running": False, "error": None, "last_check": None, "last_bar": None,
                       "trend": None, "decision": "لم يبدأ", "entries": 0}
@@ -59,7 +44,7 @@ class _Run:
         if not self.symbol:
             self.state.update(running=False, decision="لم يُحدَّد رمز (ANALYST_SYMBOL): لا يدخل شيئاً")
             return
-        if ("XAU" in self.symbol.upper() or "GOLD" in self.symbol.upper()) and self.pack is None:
+        if "XAU" in self.symbol.upper() or "GOLD" in self.symbol.upper():
             self.state.update(running=False, error="ممنوع: المحلّل غير مربوط بالذهب")
             return
         if not (self.is_enabled() and self.own_on()):
@@ -80,45 +65,6 @@ class _Run:
                 raise RuntimeError(f"شموع {tf} غير كافية ({len(rows)}/{MIN_BARS[tf]})")
             out[tf] = _frame(rows)
         return out
-
-    def _step_pack(self, t):
-        """استراتيجية من حزمة الذهب: نفس دالة الإشارة والوقف والهدف الأصلية، على آخر شموع M5 المكتملة."""
-        rows = self.ex.candle_rows("M5", 160, self.symbol)
-        if len(rows) < 110:
-            raise RuntimeError(f"شموع M5 غير كافية ({len(rows)}/110)")
-        df = _frame(rows)
-        df["volume"] = 100.0
-        df["tick_volume"] = 100.0
-        i = len(df) - 2
-        bar_ts = df.index[i].timestamp()
-        self.state.update(last_bar=df.index[i].isoformat())
-        if bar_ts == self.last_bar_ts:
-            return
-        self.last_bar_ts = bar_ts
-        if t < self._cool_until:
-            self.state["decision"] = "فترة هدوء بعد صفقة"
-            return
-        win = df.iloc[max(0, i - 119): i + 1].copy()
-        sig = self.pack.get_signal(win)
-        if sig not in ("BUY", "SELL"):
-            self.state["decision"] = "لا إشارة"
-            return
-        price = float(win["close"].iloc[-1])
-        sl, tp = self.pack.get_stop_loss(win, sig, price), self.pack.get_take_profit(win, sig, price)
-        if sl is None or abs(price - sl) <= 0:
-            self.state["decision"] = "إشارة بلا وقف صالح: تجاهل"
-            return
-        # مسافات فقط: بعض استراتيجيات الحزمة تعيد الوقف في الجهة الخطأ (مثل mean_reversion)، فنبنيهما من جديد بالاتجاه الصحيح
-        sl_d = min(abs(price - sl), MAX_SL)
-        tp_d = abs(tp - price) if tp is not None else None
-        buy = sig == "BUY"
-        sl_p = price - sl_d if buy else price + sl_d
-        tp_p = (price + tp_d if buy else price - tp_d) if tp_d else None
-        dg = self.ex.price_digits(self.symbol)
-        self.ticket = self.ex.place_for(self.symbol, sig.lower(), round(sl_p, dg), round(tp_p, dg) if tp_p else None)
-        self.state.update(entries=self.state["entries"] + 1, decision=f"دخل {sig.lower()} ~{price:.2f} وقف {sl_p:.2f}")
-        self.j.event("analyst_entry", ticket=self.ticket, symbol=self.symbol, side=sig.lower(), price=price,
-                     sl=sl_p, tp=tp_p, strategy=self.strategy, tf="M5")
 
     def _step_cross(self, t):
         tfk = {"15m": "M15", "1h": "H1"}[self.tf]
@@ -154,8 +100,6 @@ class _Run:
                 self.state["decision"] = f"صفقة مفتوحة #{self.ticket}: الوقف يُدار تلقائياً"
                 return
             self.ticket, self._cool_until = None, t + COOLDOWN_S
-        if self.pack is not None:
-            return self._step_pack(t)
         if self.strategy == "ema_cross":
             return self._step_cross(t)
         f = self._frames()

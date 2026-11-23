@@ -146,32 +146,3 @@ def test_analyst_runs_all_symbols_independently_and_skips_gold():
     a.tick()
     assert sorted(s for s, _ in placed) == ["EURUSDm", "US30m", "USDJPYm", "USTECm"]   # كلها دخلت مرة، والذهب لا
     assert "ممنوع" in a.state["error"] and len(a.tickets) == 4
-
-
-def test_gold_pack_strategy_is_gold_capable_and_fixes_inverted_stops(monkeypatch):
-    """حزمة الذهب: تُسمح على الذهب (وحدها)، والوقف يُبنى دائماً في الجهة الصحيحة حتى لو أعادته الاستراتيجية معكوساً."""
-    from strategy import live
-
-    class Fake:
-        parameters = {"signal_cooldown": 30}
-        def get_signal(self, d): return "SELL"
-        def get_stop_loss(self, d, s, p): return p - 5          # معكوس: وقف بيع تحت السعر
-        def get_take_profit(self, d, s, p): return p - 9
-    monkeypatch.setitem(live.PACK, "fake", Fake)
-    full = _market(0.03, n=400, seed=1)
-    placed = []
-
-    class GEx(Ex):
-        def place_for(self, symbol, side, sl, tp=None): placed.append((symbol, side, sl, tp)); return 9
-        price_digits = lambda self, s: 2
-        candle_rows = lambda self, tf, n, symbol=None: [(t.timestamp(), r.open, r.high, r.low, r.close) for t, r in full.tail(n).iterrows()]
-    a = Analyst(GEx(full), Journal(tempfile.mkdtemp()), lambda: True, lambda: True, now=lambda: 1000.0,
-                symbol="XAUUSDm", strategy="pack:fake")
-    a.tick()
-    sym, side, sl, tp = placed[0]
-    price = float(full["close"].iloc[-2])
-    assert (sym, side) == ("XAUUSDm", "sell") and sl > price > tp and abs(sl - price - 5) < 0.01 and abs(price - tp - 9) < 0.01
-    # وبدون حزمة: الذهب يبقى ممنوعاً
-    b = Analyst(GEx(full), Journal(tempfile.mkdtemp()), lambda: True, lambda: True, now=lambda: 1000.0, symbol="XAUUSDm", strategy="ema_cross")
-    b.tick()
-    assert len(placed) == 1
