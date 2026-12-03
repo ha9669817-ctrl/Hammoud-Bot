@@ -249,3 +249,19 @@ def test_oversized_min_lot_is_skipped_not_forced(env):
     ex.rows["M5"] = rows
     bot.tick()
     assert ex.placed == [] and "تُرك" in bot.sym["XAUUSDm"]["decision"]
+
+
+def test_news_uses_disk_cache_when_feed_fails(tmp_path):
+    from datetime import datetime, timezone
+    t0 = 1_800_000_000
+    ev = [{"title": "CPI", "country": "USD", "impact": "High", "date": datetime.fromtimestamp(t0 + 7200, timezone.utc).isoformat()}]
+    cf = tmp_path / "news.json"
+    ok = NewsFilter(fetch=lambda: ev, now=lambda: t0, cache_file=cf)
+    assert ok.check()[0] is False and cf.exists()
+
+    def boom():
+        raise RuntimeError("down")
+    later = NewsFilter(fetch=boom, now=lambda: t0 + 7200 - 600, cache_file=cf)       # بعد إعادة تشغيل والمصدر معطّل
+    blocked, why, _ = later.check()
+    assert blocked and "وقت خبر" in why                                               # يعرف الخبر من النسخة المحفوظة
+    assert NewsFilter(fetch=boom, now=lambda: t0 + 10, cache_file=cf).check()[0] is False

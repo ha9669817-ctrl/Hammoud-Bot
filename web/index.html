@@ -93,7 +93,7 @@ async function load(){
   $("st").textContent=s.on?"يعمل":"متوقف";
   const n=s.news;
   if(n){$("news").innerHTML=n.blocked?`<span class="bad">ممنوع الدخول</span>`:`<span class="ok">مسموح</span>`;
-    $("news2").textContent=n.blocked?n.reason:(n.next?("التالي: "+n.next.title+" · "+new Date(n.next.at*1000).toLocaleString("ar")):(n.error||""));}
+    $("news2").textContent=(n.blocked?n.reason:(n.next?("التالي: "+n.next.title+" · "+new Date(n.next.at*1000).toLocaleString("ar")):""))+(n.error?(" — "+n.error):"");}
   const errs=[];if(s.boot_error)errs.push("تشغيل: "+s.boot_error+" ("+s.boot_stage+")");if(s.loop_error)errs.push(s.loop_error);if(s.bot_error)errs.push(s.bot_error);
   if(!s.mode_ready)errs.push("SIGNALBOT_MODE ليس demo: التنفيذ مقفل");
   $("err").innerHTML=errs.map(e=>`<span class="bad">${esc(e)}</span>`).join("<br>");
