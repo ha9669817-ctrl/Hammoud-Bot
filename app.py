@@ -195,7 +195,7 @@ def state():
         "persist": SB["persist"].state if SB["persist"] else {"enabled": False, "error": "لم يبدأ"},
         "version": (os.getenv("RENDER_GIT_COMMIT") or "")[:7] or "محلي",
         "events": [e for e in (bot.j.read("events.jsonl", last=400) if bot else [])
-                   if e.get("event") in NEW_EVENTS or (e.get("event") == "error" and e.get("where") in NEW_ERR)][-100:][::-1],
+                   if e.get("v") == 2 and (e.get("event") in NEW_EVENTS or (e.get("event") == "error" and e.get("where") in NEW_ERR))][-100:][::-1],
         "trades": bot.j.read("trades.jsonl", last=30)[::-1] if bot else [],
     }
     return jsonify(out)

@@ -18,7 +18,7 @@ class Journal:
             f.write(json.dumps(obj, ensure_ascii=False) + "\n")
 
     def event(self, name, **kw):
-        self._append("events.jsonl", {"at": _now(), "event": name, **kw})
+        self._append("events.jsonl", {"at": _now(), "event": name, "v": 2, **kw})
 
     def trade(self, rec):
         self._append("trades.jsonl", {"at": _now(), **rec})
