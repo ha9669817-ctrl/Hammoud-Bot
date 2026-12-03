@@ -1,4 +1,4 @@
-"""موقع بوت التوصيات: توصيات قنوات تيليجرام ← دخول ← وقف متحرك ← تعلّم لكل قناة (حساب تجريبي فقط)."""
+"""موقع سكالب التقاطع: SMA16/SMA26 ← دخول فوري ← وقف متحرك ← تصعيد الفريم بعد الخسائر (حساب تجريبي فقط)."""
 import hmac
 import os
 import threading
@@ -9,35 +9,36 @@ from flask import Flask, Response, jsonify, request
 
 import history
 from broker import SignalExecutor, make_client
-from signalbot.adopt import ManualManager
-from signalbot.engine import Journal, SignalBot
-from signalbot.parser import parse_signal
-from signalbot.runner import Runner
-from strategy.live import DEFAULT_SYMBOLS, Analyst
 from persist import Persist
+from scalper.bot import Scalper
+from scalper.journal import Journal
+from scalper.news import NewsFilter
 from store import Store
-from telegram_ingest import TelegramIngest, parse_channels
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = os.getenv("DB_PATH", str(ROOT / "data" / "bot.db"))
 DATA_DIR = Path(DB_PATH).resolve().parent
 HIST_DIR = DATA_DIR / "history"
+DEFAULT_SYMBOLS = "XAUUSDm,BTCUSDm,US30m"
+TICK_S, ERROR_WAIT_S = 2, 10
 
 app = Flask(__name__)
 store = Store(DB_PATH)
-CHANNELS = parse_channels(os.getenv("TG_CHANNELS", ""))
 
-SB = {"bot": None, "runner": None, "tg": None, "error": None, "persist": None, "stage": "لم يبدأ", "thread": None}
+SB = {"bot": None, "error": None, "persist": None, "stage": "لم يبدأ", "thread": None, "alive": False, "last_tick": None, "loop_error": None}
 RESTORE_WAIT_S = 20   # أقصى انتظار لاستعادة السجل من GitHub؛ بعده يبدأ البوت بدونها
 _BOOT_LOCK = threading.Lock()
 
 
 def is_on() -> bool:
-    return bool(store.meta_get("signalbot_on", False))
+    return bool(store.meta_get("scalper_on", False))
 
 
-def analyst_on() -> bool:
-    return bool(store.meta_get("analyst_on", False))
+def _env_float(name, default):
+    try:
+        return float(os.getenv(name, "") or default)
+    except ValueError:
+        return default
 
 
 def _authorized() -> bool:
@@ -66,8 +67,21 @@ def _log(msg):
     print(f"[boot pid={os.getpid()}] {msg}", flush=True)
 
 
+def _loop(bot):
+    SB["alive"] = True
+    while True:
+        wait = TICK_S
+        try:
+            bot.tick()
+            SB.update(last_tick=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), loop_error=None)
+        except Exception as e:
+            SB["loop_error"] = f"{type(e).__name__}: {str(e)[:160]}"
+            wait = ERROR_WAIT_S
+        time.sleep(wait)
+
+
 def boot():
-    """يشغّل البوت والاستقبال مرة واحدة. أي فشل يُحفظ ويظهر في اللوحة بدل أن يوقف الموقع."""
+    """يشغّل البوت مرة واحدة. أي فشل يُحفظ ويظهر في اللوحة بدل أن يوقف الموقع."""
     with _BOOT_LOCK:
         if SB["bot"] is not None:
             return
@@ -82,22 +96,17 @@ def boot():
                 except Exception as e:     # التخزين اختياري: فشله لا يمنع البوت
                     SB["persist"] = SB["persist"] or Persist("", "", "", DATA_DIR / "signalbot", store)
                     SB["persist"].state.update(enabled=False, error=f"{type(e).__name__}: {str(e)[:120]}")
-            _log("التخزين جاهز")
             SB["stage"] = "الاتصال بالوسيط"
             executor = SignalExecutor(store)
             SB["stage"] = "إنشاء البوت"
-            bot = SignalBot(Journal(DATA_DIR / "signalbot"), executor, CHANNELS.values(), is_enabled=is_on)
-            analyst = Analyst(executor, bot.j, is_on, analyst_on, symbol=os.getenv("ANALYST_SYMBOLS") or os.getenv("ANALYST_SYMBOL") or DEFAULT_SYMBOLS,
-                                  strategy=os.getenv("ANALYST_STRATEGY", "ema_cross"), tf=os.getenv("ANALYST_TF", "1h"))
-            SB["analyst"] = analyst
-            runner = Runner(bot, executor, ManualManager(executor, bot.j), analyst)
-            runner.start()
-            SB.update(bot=bot, runner=runner, error=None, stage="تعمل")
-            SB["stage"] = "تيليجرام"
-            tg = TelegramIngest(runner.push, CHANNELS)
-            tg.start()
-            SB["tg"] = tg
-            SB["stage"] = "تعمل"
+            symbols = [x.strip() for x in (os.getenv("SCALPER_SYMBOLS") or DEFAULT_SYMBOLS).replace(";", ",").split(",") if x.strip()]
+            news = NewsFilter(before_min=_env_float("NEWS_BEFORE_MIN", 30), after_min=_env_float("NEWS_AFTER_MIN", 30),
+                              currencies=[c for c in (os.getenv("NEWS_CURRENCIES") or "USD").replace(";", ",").split(",") if c.strip()])
+            bot = Scalper(executor, Journal(DATA_DIR / "signalbot"), symbols, is_on, news=news,
+                          risk_pct=_env_float("RISK_PCT", 20), rr=_env_float("TP_R", 2.0),
+                          hold_bars=int(_env_float("HOLD_BARS", 3)), sl_atr=_env_float("SL_ATR", 1.5))
+            threading.Thread(target=_loop, args=(bot,), daemon=True).start()
+            SB.update(bot=bot, error=None, stage="تعمل")
             _log("اكتمل التشغيل")
         except BaseException as e:      # حتى SystemExit: لا يموت الخيط بصمت
             SB["error"] = f"{type(e).__name__}: {str(e)[:200]}"
@@ -118,8 +127,8 @@ def ensure_started():
         if SB.get("pid") != pid:
             global _BOOT_LOCK
             _BOOT_LOCK = threading.Lock()      # قفل موروث من عملية أب قد يكون مقفولاً
-            SB.update(bot=None, runner=None, tg=None, error=None, persist=None, stage="لم يبدأ",
-                      thread=None, attempts=0, pid=pid, boot_thread=None, analyst=None)
+            SB.update(bot=None, error=None, persist=None, stage="لم يبدأ", thread=None, attempts=0, pid=pid,
+                      boot_thread=None, alive=False)
             _log("عملية جديدة: بدء الخيوط")
             threading.Thread(target=_keepalive_loop, daemon=True).start()
         bt = SB.get("boot_thread")
@@ -161,28 +170,9 @@ def index():
     return Response(html, mimetype="text/html")
 
 
-def _account():
-    c = make_client(store)
-    if c is None:
-        return {"error": "بيانات الحساب غير مضبوطة في Render"}
-    cache = _account.cache
-    if time.time() - cache["at"] < 20 and cache["data"]:
-        return cache["data"]
-    try:
-        info = c.account_info()
-        data = {"balance": info.get("balance"), "equity": info.get("equity"), "currency": info.get("currency")}
-    except Exception as e:
-        data = {"error": f"{type(e).__name__}: {str(e)[:120]}"}
-    _account.cache = {"at": time.time(), "data": data}
-    return data
-
-
-_account.cache = {"at": 0.0, "data": None}
-
-
 @app.get("/api/state")
 def state():
-    bot, runner, tg = SB["bot"], SB["runner"], SB["tg"]
+    bot = SB["bot"]
     out = {
         "pid": os.getpid(),
         "boot_attempts": SB.get("attempts", 0),
@@ -191,72 +181,43 @@ def state():
         "boot_error": SB["error"],
         "boot_stage": SB["stage"],
         "boot_stuck": _stuck_where(),
-        "channels": list(CHANNELS.values()),
-        "account": _account() if os.getenv("DISABLE_SCHEDULER") != "1" else None,
-        "runner": runner.state if runner else None,
-        "analyst": {**SB["analyst"].state, "on": analyst_on()} if SB.get("analyst") else {"on": analyst_on(), "decision": "لم يبدأ"},
-        "telegram": tg.state if tg else {"running": False, "error": SB["error"] or "لم يبدأ بعد", "stage": "لم يبدأ"},
+        "loop_error": SB.get("loop_error"),
+        "last_tick": SB.get("last_tick"),
+        "balance": bot.state.get("balance") if bot else None,
+        "news": bot.state.get("news") if bot else None,
+        "symbols": bot.view() if bot else {},
+        "bot_error": bot.state.get("error") if bot else None,
+        "settings": ({"risk_pct": bot.risk_pct, "rr": bot.rr, "hold_bars": bot.hold_bars, "sl_atr": bot.sl_atr,
+                      "frames": "M5 → M15 → H1", "fast": 16, "slow": 26} if bot else None),
         "persist": SB["persist"].state if SB["persist"] else {"enabled": False, "error": "لم يبدأ"},
         "version": (os.getenv("RENDER_GIT_COMMIT") or "")[:7] or "محلي",
-        "stats": bot.channel_stats() if bot else {},
-        "open": list(bot.trades.values()) if bot else [],
-        "events": bot.j.read("events.jsonl", last=150)[::-1] if bot else [],
+        "events": bot.j.read("events.jsonl", last=100)[::-1] if bot else [],
         "trades": bot.j.read("trades.jsonl", last=30)[::-1] if bot else [],
-        "lessons": bot.j.lessons_text(25) if bot else "",
     }
     return jsonify(out)
 
 
-@app.post("/api/signalbot/toggle")
+@app.post("/api/bot/toggle")
 def toggle():
     if not _authorized():
         return _deny()
     on = bool((request.get_json(silent=True) or {}).get("on"))
     if on and os.getenv("SIGNALBOT_MODE", "").lower() != "demo":
         return jsonify({"error": "SIGNALBOT_MODE ليس demo في Render: التنفيذ مقفل"}), 400
-    store.meta_set("signalbot_on", on)
+    store.meta_set("scalper_on", on)
     if on:
         boot()
     return jsonify({"ok": True, "on": on, "boot_error": SB["error"]})
 
 
-@app.post("/api/analyst/toggle")
-def analyst_toggle():
+@app.post("/api/bot/reset-frames")
+def reset_frames():
     if not _authorized():
         return _deny()
-    store.meta_set("analyst_on", bool((request.get_json(silent=True) or {}).get("on")))
-    return jsonify({"ok": True, "on": analyst_on()})
-
-
-@app.post("/api/signalbot/resume")
-def resume():
-    if not _authorized():
-        return _deny()
-    ch = (request.get_json(silent=True) or {}).get("channel", "")
     if SB["bot"] is None:
         return jsonify({"error": "البوت لم يبدأ"}), 400
-    SB["bot"].resume(ch)
+    SB["bot"].reset_frames()
     return jsonify({"ok": True})
-
-
-@app.post("/api/signalbot/message")
-def manual_message():
-    """لصق توصية يدوياً (بديل أو اختبار): تمر بنفس القواعد تماماً."""
-    if not _authorized():
-        return _deny()
-    body = request.get_json(silent=True) or {}
-    text, channel = str(body.get("text", "")), str(body.get("channel", ""))
-    if channel not in CHANNELS.values():
-        return jsonify({"error": "اسم قناة غير معروف", "channels": list(CHANNELS.values())}), 400
-    sig = parse_signal(text, channel)
-    if not sig:
-        return jsonify({"ok": False, "parsed": None, "note": "النص ليس توصية ذهب مكتملة"})
-    if body.get("dry"):
-        return jsonify({"ok": True, "parsed": sig, "note": "تحليل فقط، لم يُرسل أمر"})
-    if SB["runner"] is None:
-        return jsonify({"error": "البوت لم يبدأ: " + str(SB["error"])}), 400
-    SB["runner"].push(channel, f"manual-{int(time.time())}", text)
-    return jsonify({"ok": True, "parsed": sig, "note": "أُرسلت للبوت وتمر بنفس القواعد"})
 
 
 # ------------------------------------------------------------------ سحب الشموع

@@ -16,7 +16,7 @@ import requests
 
 API = "https://api.github.com"
 FILES = ["events.jsonl", "trades.jsonl", "lessons.md", "state.json"]
-META_KEYS = ["signalbot_on", "ta_modify_variant", "analyst_on"]
+META_KEYS = ["scalper_on", "signalbot_on", "ta_modify_variant", "ta_close_variant"]
 SYNC_EVERY_S = 60
 MAX_LOCAL_BYTES = 2_000_000
 
@@ -32,6 +32,9 @@ def _canon(name: str, data: bytes) -> str:
                 v.pop("since", None)
             for v in (d.get("trades") or {}).values():
                 v.pop("best", None)
+            for v in (d.get("symbols") or {}).values():
+                for k in ("best", "since", "entry_best"):
+                    v.pop(k, None)
             data = json.dumps(d, sort_keys=True).encode()
         except ValueError:
             pass

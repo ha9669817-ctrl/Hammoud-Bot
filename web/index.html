@@ -3,203 +3,116 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>بوت التوصيات</title>
+<title>سكالب التقاطع</title>
 <style>
-:root{--bg:#0f1419;--card:#18202a;--line:#2a3542;--tx:#e6edf3;--mut:#8b9bab;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--acc:#58a6ff}
-@media(prefers-color-scheme:light){:root{--bg:#f4f6f8;--card:#fff;--line:#d9e0e7;--tx:#1b232c;--mut:#5b6b7b}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.6 system-ui,"Segoe UI",Tahoma,sans-serif;padding:16px;max-width:900px;margin-inline:auto}
-h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:0 0 10px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.grow{flex:1}.mut{color:var(--mut);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+:root{--bg:#0e1318;--card:#171f27;--line:#27323d;--tx:#e8eef4;--mut:#8a9aaa;--ok:#35c37a;--bad:#f2555a;--warn:#e0a526;--acc:#4da3ff}
+@media(prefers-color-scheme:light){:root{--bg:#f3f5f8;--card:#fff;--line:#dbe2e9;--tx:#18222c;--mut:#5a6a7a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.6 system-ui,"Segoe UI",Tahoma,sans-serif;padding:16px;max-width:820px;margin-inline:auto}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 10px;color:var(--mut);font-weight:600}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.mut{color:var(--mut);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.big{font-size:24px;font-weight:700}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{background:var(--acc);color:#fff;border:0;border-radius:9px;padding:9px 16px;font:inherit;cursor:pointer}
 button.off{background:var(--bad)}button.sec{background:transparent;color:var(--tx);border:1px solid var(--line)}
-input,select,textarea{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;width:100%}
-textarea{min-height:90px}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
-#feed{display:flex;flex-direction:column;gap:8px}
-.ev{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
-.ev .ic{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:15px;color:#fff}
-.ev .tx{flex:1;min-width:0}.ev .tt{font-weight:600}.ev .sub{color:var(--mut);font-size:13px}.ev .tm{color:var(--mut);font-size:12px;white-space:nowrap}
-.c-ok{background:var(--ok)}.c-bad{background:var(--bad)}.c-warn{background:var(--warn)}.c-acc{background:var(--acc)}.c-mut{background:#6b7785}
-.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
-
-/* ---------- حركة وتفاصيل ---------- */
-@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes slidein{from{opacity:0;transform:translateX(-18px) scale(.98)}to{opacity:1;transform:none}}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(63,185,80,.55)}70%{box-shadow:0 0 0 10px rgba(63,185,80,0)}100%{box-shadow:0 0 0 0 rgba(63,185,80,0)}}
-@keyframes flash{0%{background:rgba(88,166,255,.28)}100%{background:var(--bg)}}
-@keyframes sweep{from{background-position:200% 0}to{background-position:-200% 0}}
-body>.card{animation:rise .5s ease both}
-body>.card:nth-of-type(2){animation-delay:.05s}body>.card:nth-of-type(3){animation-delay:.1s}body>.card:nth-of-type(4){animation-delay:.15s}
-body>.card:nth-of-type(5){animation-delay:.2s}body>.card:nth-of-type(6){animation-delay:.25s}
-.card{transition:transform .2s,border-color .2s}.card:hover{transform:translateY(-2px);border-color:var(--acc)}
-h1{background:linear-gradient(90deg,var(--acc),var(--ok),var(--acc));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sweep 8s linear infinite}
-h1 .mut{-webkit-text-fill-color:var(--mut)}
-button{transition:transform .12s,filter .2s}button:hover{filter:brightness(1.1)}button:active{transform:scale(.96)}
-.ev.new{animation:slidein .45s ease both,flash 1.6s ease .2s both}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:8px;background:var(--mut)}
-.dot.on{background:var(--ok);animation:pulse 1.8s infinite}.dot.off{background:var(--bad)}.dot.wait{background:var(--warn);animation:pulse 1.2s infinite}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.chip{display:inline-flex;align-items:center;padding:4px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;background:var(--bg);animation:rise .4s ease both}
-.chip .dot{width:8px;height:8px;margin-inline-end:6px}
-.bal-up{color:var(--ok)}.bal-down{color:var(--bad)}.big{transition:color .6s}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-pre{white-space:pre-wrap;margin:0;font:13px/1.6 ui-monospace,monospace}
-.big{font-size:22px;font-weight:700}
+button:disabled{opacity:.5}
+input{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:9px;font:inherit;width:100%;max-width:240px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mut);margin-inline-end:6px}
+.dot.on{background:var(--ok)}.dot.bad{background:var(--bad)}
+.sym{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+.sym .h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.tag{display:inline-block;padding:1px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+.pips{display:flex;gap:4px;margin:6px 0}.pip{width:22px;height:6px;border-radius:3px;background:var(--line)}.pip.f{background:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:start}
+.ev{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:8px;justify-content:space-between}
+.ev b{font-weight:600}
 </style>
 </head>
 <body>
-<h1>بوت التوصيات <span class="mut" id="ver"></span></h1>
-<div class="mut">يقرأ توصيات القنوات ← يدخل بقواعد ثابتة ← يحرّك الوقف فقط ← يسجّل ويتعلّم. حساب تجريبي فقط · صنع HAMAD</div>
+<div class="top"><h1>سكالب التقاطع <span class="mut" id="ver"></span></h1><div class="mut">حساب تجريبي فقط · HAMAD</div></div>
+<div class="mut">تقاطع SMA 16 / 26 على الإغلاق ← دخول فوري ← وقف 1.5×ATR وهدف ضعفه ← وقف متحرك ← بعد 3 خسائر يرتفع الفريم (5د ← 15د ← ساعة) ← لا دخول وقت الأخبار.</div>
 
 <div class="card">
-  <div class="row">
+  <div class="grid">
     <div><div class="mut">الرصيد</div><div class="big" id="bal">—</div></div>
-    <div class="grow"></div>
-    <div><div class="mut">حالة البوت</div><div class="big"><span class="dot" id="live"></span><span id="onoff">—</span></div></div>
+    <div><div class="mut">الحالة</div><div class="big"><span class="dot" id="dot"></span><span id="st">—</span></div></div>
+    <div><div class="mut">الأخبار</div><div id="news" style="font-weight:600">—</div><div class="mut" id="news2"></div></div>
   </div>
-  <div class="row" style="margin-top:10px">
-    <input id="pw" type="password" placeholder="كلمة مرور الإدارة" style="max-width:240px">
-    <button id="bOn">تشغيل</button><button id="bOff" class="off">إيقاف</button>
+  <div class="row" style="margin-top:12px">
+    <input id="pw" type="password" placeholder="كلمة مرور الإدارة">
+    <button id="bOn">تشغيل</button><button id="bOff" class="off">إيقاف</button><button id="bReset" class="sec">إعادة الفريمات لـ 5د</button>
   </div>
-  <div class="chips" id="chips"></div>
-  <div class="bad" id="msg"></div>
+  <div class="mut" id="msg" style="margin-top:6px"></div>
+  <div class="mut" id="err"></div>
 </div>
 
-<div class="card"><h2>القنوات (تقييم فعلي من صفقاتي أنا)</h2>
-  <table><thead><tr><th>القناة</th><th>صفقات</th><th>مجموع R</th><th>متوسط R</th><th>الحالة</th></tr></thead><tbody id="stats"></tbody></table>
-  <div class="mut" style="margin-top:6px">التعلّم: القناة التي تخسر فعلياً (آخر 15 صفقة بمجموع سالب بعد 8 صفقات) تُوقف تلقائياً. هذا حماية وليس صناعة ربح.</div>
+<div class="card"><h2>الرموز</h2><div class="grid" id="syms"></div></div>
+
+<div class="card"><h2>آخر الصفقات</h2>
+  <table><thead><tr><th>الرمز</th><th>الاتجاه</th><th>الفريم</th><th>الربح</th><th>التالي</th></tr></thead><tbody id="trades"></tbody></table>
+  <div class="mut" id="noTrades">لا صفقات بعد.</div>
 </div>
 
-<div class="card"><div class="row"><h2 class="grow">المحلّل (فريمات متعددة، باتجاه السوق فقط)</h2>
-  <button id="aOn" class="sec">تشغيل</button><button id="aOff" class="off">إيقاف</button></div>
-  <div class="chips" id="achips"></div>
-  <div class="mut" style="margin-top:6px">الاستراتيجية الافتراضية (ema_cross): السعر فوق/تحت EMA200 + تقاطع EMA9/21 عند إغلاق الشمعة، الوقف عند أقرب قاع/قمة، الهدف 1:2، بأصغر لوت. مطفأة افتراضياً ولا تعمل على الذهب. اختبارها التاريخي ضعيف، فهي للتجربة الحيّة على التجريبي فقط.</div>
-</div>
+<div class="card"><h2>السجل</h2><div id="events"><div class="mut">—</div></div></div>
 
-<div class="card"><h2>صفقات حالية</h2><table><tbody id="open"></tbody></table></div>
-
-<div class="card"><div class="row"><h2 class="grow">سجل القرارات</h2>
-  <label class="mut"><input type="checkbox" id="chat" style="width:auto"> إظهار الرسائل العادية</label></div>
-  <div id="feed"></div></div>
-
-<div class="card"><h2>الصفقات المغلقة</h2><table><tbody id="trades"></tbody></table></div>
-
-<div class="card"><h2>الدروس المسجّلة</h2><pre id="lessons" class="mut"></pre></div>
-
-<div class="card"><h2>لصق توصية يدوياً (اختبار أو بديل)</h2>
-  <div class="row"><select id="mch" style="max-width:220px"></select>
-  <label class="mut"><input type="checkbox" id="dry" checked style="width:auto"> تحليل فقط بدون تنفيذ</label></div>
-  <textarea id="mtext" placeholder="الصق نص التوصية هنا" style="margin-top:8px"></textarea>
-  <div class="row" style="margin-top:8px"><button id="mgo">إرسال</button><span id="mres" class="mut"></span></div>
-</div>
-
-<div class="card"><h2>سحب الشموع</h2>
-  <div class="row"><input id="hsym" value="XAUUSDm" style="max-width:200px"><input id="hdays" type="number" value="365" style="max-width:100px">
-  <label class="mut"><input type="checkbox" class="tf" value="1h" checked style="width:auto"> 1h</label>
-  <label class="mut"><input type="checkbox" class="tf" value="1d" checked style="width:auto"> 1d</label>
-  <label class="mut"><input type="checkbox" class="tf" value="15m" style="width:auto"> 15m</label>
-  <label class="mut"><input type="checkbox" class="tf" value="5m" style="width:auto"> 5m</label>
-  <button id="hgo">ابدأ</button><button id="hzip" class="sec">تنزيل zip</button></div>
-  <div class="mut" id="hst"></div>
-</div>
+<div class="card"><h2>الإعدادات</h2><div class="mut" id="cfg">—</div><div class="mut" id="pers" style="margin-top:6px"></div></div>
 
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-$("pw").value=store.get("pw");
 const hdr=()=>({"Content-Type":"application/json","X-Admin-Password":$("pw").value});
-const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e};
-function fill(tb,rows){tb.replaceChildren();if(!rows.length){const r=el("tr"),c=el("td","لا شيء بعد","mut");r.append(c);tb.append(r)}rows.forEach(cells=>{const r=el("tr");cells.forEach(c=>{const td=el("td");if(c instanceof Node)td.append(c);else td.textContent=c;r.append(td)});tb.append(r)})}
-async function api(path,body){
-  store.set("pw",$("pw").value);
-  const r=await fetch(path,{method:body===undefined?"GET":"POST",headers:hdr(),body:body===undefined?undefined:JSON.stringify(body)});
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
-const MK={trend:"اتجاه نظيف",pullback:"تصحيح — يكمل",reversal:"انعكاس محتمل — تأمين"};
-const SD=x=>x==="buy"?"شراء":x==="sell"?"بيع":"";
-const when=a=>{const d=new Date(a);return isNaN(d)?"":d.toLocaleString("ar",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})};
-let BAL=null;
-function setBal(a){
-  const b=$("bal");
-  if(!a||a.balance==null){b.textContent=(a&&a.error)||"—";return}
-  const to=Number(a.balance),cur=a.currency||"";
-  if(BAL===null||BAL===to){b.textContent=to.toFixed(2)+" "+cur;BAL=to;return}
-  const from=BAL;BAL=to;b.className="big "+(to>from?"bal-up":"bal-down");
-  const t0=performance.now();(function f(t){const k=Math.min(1,(t-t0)/700);b.textContent=(from+(to-from)*k).toFixed(2)+" "+cur;if(k<1)requestAnimationFrame(f);else setTimeout(()=>b.className="big",1500)})(t0);
+$("pw").value=store.get("pw");$("pw").addEventListener("input",()=>store.set("pw",$("pw").value));
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const AR={entry:"دخول",skip:"تخطّي",trail:"وقف متحرك",time_exit:"إغلاق بسبب الوقت",result:"نتيجة",error:"خطأ"};
+async function post(path,body){
+  $("msg").textContent="…";
+  try{const r=await fetch(path,{method:"POST",headers:hdr(),body:JSON.stringify(body||{})});const j=await r.json();
+    $("msg").textContent=j.error?("✗ "+j.error):"✓ تم";}catch(e){$("msg").textContent="✗ "+e;}
+  load();
 }
-function describe(e){
-  const ch=e.channel?"["+e.channel+"] ":"";
-  switch(e.event){
-    case "entry":return["c-ok","▲","دخول "+SD(e.side)+" "+ch,"سعر "+e.entry+" · وقف "+e.sl+(e.tp?" · هدف "+e.tp:" · بلا هدف")];
-    case "waiting":return["c-acc","⏳","ينتظر المنطقة "+ch+SD(e.side),"حافة الدخول "+e.entry+" · وقف "+e.sl];
-    case "filled":return["c-ok","▲","فُتحت الصفقة المنتظِرة "+ch,"سعر المنطقة "+(e.entry||"")];
-    case "queued":return["c-acc","⋯","في الطابور "+ch+SD(e.side),"تنتظر إغلاق الصفقة الحالية"];
-    case "trail":{const st=e.state?MK[e.state]:"";return["c-warn","⇧",(e.manual?"وقف صفقة يدوية ":"تحريك الوقف ")+ch+SD(e.side),e.old+" ← "+e.new+(st?" · "+st:"")]}
-    case "skip":return["c-mut","⊘","تجاهل "+ch,e.reason||""];
-    case "expired":return["c-mut","⌛","انتهت صلاحية التوصية "+ch,e.reason||""];
-    case "channel_paused":return["c-bad","■","إيقاف قناة "+ch,e.reason||""];
-    case "adopt":return["c-acc","◎","اكتشاف صفقة يدوية "+SD(e.side),(e.symbol||"")+" · دخول "+e.entry+" · وقف "+e.sl];
-    case "adopt_no_sl":return["c-warn","!","صفقة يدوية بلا وقف","ضع لها وقفاً ليديرها البوت · تذكرة "+e.ticket];
-    case "error":return["c-bad","✕","خطأ: "+(e.where||""),e.error||""];
-    case "decision":return["c-mut","·","رسالة "+ch,e.result||""];
-  }return["c-mut","·",e.event,""];
+$("bOn").onclick=()=>post("/api/bot/toggle",{on:true});
+$("bOff").onclick=()=>post("/api/bot/toggle",{on:false});
+$("bReset").onclick=()=>post("/api/bot/reset-frames");
+function evText(e){
+  const a=AR[e.event]||e.event, s=e.symbol?(" "+e.symbol):"";
+  if(e.event==="entry")return `${a}${s} ${e.side==="buy"?"شراء":"بيع"} ${e.tf} لوت ${e.lots}`;
+  if(e.event==="result")return `${a}${s}: ${e.result==="win"?"ربح":"خسارة"} ${e.profit}$ ← ${e.tf_to}`;
+  if(e.event==="skip")return `${a}${s}: ${e.reason}`;
+  if(e.event==="trail")return `${a}${s} → ${e.new}`;
+  if(e.event==="error")return `${a}: ${e.error||""}`;
+  return a+s;
 }
-const SEEN=new Set();let FIRST=true;
-function renderFeed(events){
-  const chat=$("chat").checked,box=$("feed");box.replaceChildren();
-  const rows=events.filter(e=>chat||e.event!=="decision"&&!(e.event==="adopt_no_sl")||e.event==="adopt_no_sl").slice(0,25);
-  if(!rows.length){box.append(el("div","لا قرارات بعد — بانتظار توصية","mut"));return}
-  rows.forEach(e=>{const[c,ic,t,sub]=describe(e);const key=e.at+"|"+e.event+"|"+(e.ticket||e.msg||"");const d=el("div",undefined,"ev"+(!FIRST&&!SEEN.has(key)?" new":""));SEEN.add(key);
-    d.append(el("div",ic,"ic "+c));const tx=el("div",undefined,"tx");tx.append(el("div",t,"tt"));if(sub)tx.append(el("div",sub,"sub"));
-    d.append(tx,el("div",when(e.at),"tm"));box.append(d)});FIRST=false;
+async function load(){
+  let s;try{s=await (await fetch("/api/state")).json();}catch(e){$("err").textContent="تعذّر الاتصال";return;}
+  $("ver").textContent=s.version||"";
+  $("bal").textContent=s.balance!=null?Number(s.balance).toFixed(2)+" $":"—";
+  $("dot").className="dot"+(s.on?" on":"");
+  $("st").textContent=s.on?"يعمل":"متوقف";
+  const n=s.news;
+  if(n){$("news").innerHTML=n.blocked?`<span class="bad">ممنوع الدخول</span>`:`<span class="ok">مسموح</span>`;
+    $("news2").textContent=n.blocked?n.reason:(n.next?("التالي: "+n.next.title+" · "+new Date(n.next.at*1000).toLocaleString("ar")):(n.error||""));}
+  const errs=[];if(s.boot_error)errs.push("تشغيل: "+s.boot_error+" ("+s.boot_stage+")");if(s.loop_error)errs.push(s.loop_error);if(s.bot_error)errs.push(s.bot_error);
+  if(!s.mode_ready)errs.push("SIGNALBOT_MODE ليس demo: التنفيذ مقفل");
+  $("err").innerHTML=errs.map(e=>`<span class="bad">${esc(e)}</span>`).join("<br>");
+  $("syms").innerHTML=Object.entries(s.symbols||{}).map(([k,v])=>{
+    const pips=[0,1,2].map(i=>`<span class="pip${i<v.losses_in_row?" f":""}"></span>`).join("");
+    const o=v.open?`<div class="mut">صفقة ${v.open.side==="buy"?"شراء":"بيع"} @${v.open.entry} · وقف ${v.open.stop} · هدف ${v.open.tp} · لوت ${v.open.lots}</div>`:"";
+    return `<div class="sym"><div class="h"><b>${esc(k)}</b><span class="tag">${v.tf}</span></div>
+      <div class="pips" title="خسائر متتالية">${pips}</div>${o}
+      <div class="mut">${esc(v.decision)}</div>
+      <div class="mut">ربح ${v.wins} · خسارة ${v.losses} · صافي ${Number(v.pnl).toFixed(2)}$</div>
+      ${v.error?`<div class="bad mut">${esc(v.error)}</div>`:""}</div>`;}).join("")||'<div class="mut">لا رموز بعد</div>';
+  $("trades").innerHTML=(s.trades||[]).map(t=>`<tr><td>${esc(t.symbol)}</td><td>${t.side==="buy"?"شراء":"بيع"}</td><td>${esc(t.tf)}</td><td class="${t.profit>0?"ok":"bad"}">${t.profit}$</td><td>${esc(t.next_tf)}</td></tr>`).join("");
+  $("noTrades").style.display=(s.trades||[]).length?"none":"block";
+  $("events").innerHTML=(s.events||[]).slice(0,40).map(e=>`<div class="ev"><span><b>${esc(AR[e.event]||e.event)}</b> ${esc(evText(e).replace(AR[e.event]||e.event,""))}</span><span class="mut">${esc((e.at||"").slice(11,19))}</span></div>`).join("")||'<div class="mut">—</div>';
+  const c=s.settings;
+  $("cfg").textContent=c?`مخاطرة ${c.risk_pct}% من الرصيد لكل صفقة · الهدف ${c.rr}× الوقف · وقف ${c.sl_atr}×ATR · إغلاق بعد ${c.hold_bars} شموع · الفريمات ${c.frames} · SMA ${c.fast}/${c.slow}`:"—";
+  const p=s.persist||{};$("pers").textContent="الحفظ في GitHub: "+(p.enabled?("يعمل"+(p.last_sync?(" · آخر حفظ "+p.last_sync):"")):("معطّل"+(p.error?(" — "+p.error):"")));
 }
-let LAST_EVENTS=[];$("chat").onchange=()=>renderFeed(LAST_EVENTS);
-const ar={adopt:"اكتشاف صفقة يدوية",adopt_no_sl:"صفقة بلا وقف",queued:"في الطابور",entry:"دخول",waiting:"انتظار منطقة",filled:"فُتحت من الانتظار",trail:"تحريك وقف",skip:"تجاهل",expired:"انتهت",channel_paused:"إيقاف قناة",error:"خطأ",decision:"قرار",analyst_entry:"دخول المحلّل",orphan:"صفقة اختفت من الوسيط (حُرّر مكانها)"};
-async function refresh(){
-  try{
-    const s=await (await fetch("/api/state")).json();
-    $("ver").textContent="· "+s.version;
-    setBal(s.account);
-    const on=$("onoff");on.textContent=s.on?"يعمل":"متوقف";on.className="big "+(s.on?"ok":"bad");
-    const tg=s.telegram||{};
-    $("live").className="dot "+(s.on?"on":"off");
-    const chips=[];
-    chips.push([s.mode_ready?"on":"off",s.mode_ready?"الوضع التجريبي مفعّل":"التنفيذ مقفل: SIGNALBOT_MODE ليس demo"]);
-    chips.push([tg.running?"on":(tg.error?"off":"wait"),"تيليجرام: "+(tg.running?"متصل · رسائل وصلت "+(tg.received||0):"غير متصل"+(tg.stage?" ("+tg.stage+")":"")+(tg.error?" — "+tg.error:"")+(tg.missing&&tg.missing.length?" — غير مشترك في: "+tg.missing.join("، "):""))]);
-    const rn=s.runner;
-    chips.push([!rn?"off":rn.error?"off":rn.last_tick?"on":"wait","المتابعة: "+(!rn?"لم تبدأ — المرحلة: "+(s.boot_stage||"؟")+(s.boot_error?" — "+s.boot_error:"")+(s.boot_stuck?" — عالق عند: "+s.boot_stuck.join(" ‹ "):""):rn.error?"خطأ "+rn.error:rn.last_tick?"تعمل كل ثانيتين":"بدأت وتنتظر أول دورة")]);
-    const ps=s.persist||{};
-    chips.push([ps.enabled===false?"off":ps.error?"off":ps.last_sync?"on":"wait","التخزين الدائم: "+(ps.enabled===false?(ps.error||"معطّل"):ps.error?ps.error:ps.last_sync?"محفوظ على GitHub":"بانتظار أول حفظ")]);
-    const an=s.analyst||{},tr=an.trend||{},arr=v=>v==null?"؟":v>0?"↑":v<0?"↓":"•";
-    const ab=$("achips");ab.replaceChildren();
-    [[an.on?(an.error?"off":an.running?"on":"wait"):"off","المحلّل: "+(an.on?(an.error?"خطأ "+an.error:an.symbols&&Object.keys(an.symbols).length?"يعمل على "+Object.keys(an.symbols).length+" رموز":an.decision||"—"):"متوقف")],
-     ...Object.entries(an.symbols||{}).map(([k,v])=>[v.ticket?"on":"wait",k+": "+(v.decision||"—")]),
-     ["wait","الاتجاه H4 "+arr(tr.h4)+" · H1 "+arr(tr.h1)+" · M15 "+arr(tr.m15)+" · ADX "+(tr.adx==null?"؟":tr.adx)],
-     ["wait",(an.strategy||"")+" · دخل "+(an.entries||0)+" مرة"+(an.last_check?" · آخر فحص "+an.last_check+" UTC":"")]].forEach(([st,tx],i)=>{const c=el("span",undefined,"chip");c.append(el("span","","dot "+st),document.createTextNode(tx));ab.append(c)});
-    const box=$("chips");box.replaceChildren();
-    chips.forEach(([st,tx],i)=>{const c=el("span",undefined,"chip");c.style.animationDelay=(i*0.08)+"s";c.append(el("span","","dot "+st),document.createTextNode(tx));box.append(c)});
-    const ch=$("mch");if(!ch.options.length)s.channels.forEach(c=>ch.append(new Option(c,c)));
-    fill($("stats"),Object.entries(s.stats).map(([n,v])=>{
-      const st=el("span",v.paused?"موقوفة: "+v.paused:"تعمل",v.paused?"bad":"ok");
-      const cell=el("span");cell.append(st);
-      if(v.paused){const b=el("button","استئناف","sec");b.onclick=()=>api("/api/signalbot/resume",{channel:n}).then(refresh).catch(e=>$("msg").textContent=e.message);cell.append(" ",b)}
-      return [n,v.trades,v.sum_r,v.avg_r==null?"—":v.avg_r,cell]}));
-    fill($("open"),s.open.map(t=>t.state==="queued"?[t.channel,t.sig.side==="buy"?"شراء":"بيع","في الطابور","",""]:[t.channel,t.side==="buy"?"شراء":"بيع",t.state==="waiting"?"ينتظر "+t.entry:"دخول "+t.entry,"وقف "+t.stop,MK[t.market]||"—"]));
-    LAST_EVENTS=s.events;renderFeed(LAST_EVENTS);
-    fill($("trades"),s.trades.map(t=>[(t.closed_at||"").slice(5,16),t.channel,t.side==="buy"?"شراء":"بيع",el("span",(t.profit>0?"+":"")+t.profit+"$ ("+t.r+"R)",t.profit>0?"ok":"bad")]));
-    $("lessons").textContent=s.lessons||"لا دروس بعد";
-  }catch(e){$("msg").textContent="تعذّر تحديث البيانات: "+e.message}
-}
-async function toggle(on){$("msg").textContent="";try{await api("/api/signalbot/toggle",{on});refresh()}catch(e){$("msg").textContent=e.message}}
-async function atoggle(on){$("msg").textContent="";try{await api("/api/analyst/toggle",{on});refresh()}catch(e){$("msg").textContent=e.message}}
-$("aOn").onclick=()=>atoggle(true);$("aOff").onclick=()=>atoggle(false);
-$("bOn").onclick=()=>toggle(true);$("bOff").onclick=()=>toggle(false);
-$("mgo").onclick=async()=>{try{const r=await api("/api/signalbot/message",{channel:$("mch").value,text:$("mtext").value,dry:$("dry").checked});$("mres").textContent=r.note+(r.parsed?" — "+JSON.stringify(r.parsed):"");refresh()}catch(e){$("mres").textContent=e.message}};
-$("hgo").onclick=async()=>{try{await api("/api/history/start",{symbols:$("hsym").value,days:+$("hdays").value,intervals:[...document.querySelectorAll(".tf:checked")].map(x=>x.value)});hst()}catch(e){$("hst").textContent=e.message}};
-$("hzip").onclick=async()=>{try{const r=await fetch("/api/history/zip",{headers:hdr()});if(!r.ok)throw new Error(r.status);const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download="history.zip";a.click()}catch(e){$("hst").textContent="تعذّر التنزيل: "+e.message}};
-async function hst(){try{const s=await api("/api/history/status");$("hst").textContent=(s.running?"يعمل… ":"")+Object.entries(s.jobs).map(([k,v])=>k+": "+v.status+(v.rows!=null?" ("+v.rows+")":"")+(v.error?" "+v.error:"")).join(" | ")}catch(e){}}
-refresh();setInterval(refresh,15000);setInterval(hst,10000);
+load();setInterval(load,4000);
 </script>
 </body>
 </html>

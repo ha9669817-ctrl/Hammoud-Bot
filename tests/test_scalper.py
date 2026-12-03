@@ -1,0 +1,251 @@
+import json
+import time
+
+import pytest
+
+from scalper import logic as L
+from scalper.bot import Scalper
+from scalper.journal import Journal
+from scalper.news import NewsFilter
+
+SPEC = {"tick_size": 0.01, "tick_value_account": 1.0, "volumeStep": 0.01, "volumeMin": 0.01, "volumeMax": 100, "digits": 2}
+
+
+# ---------------- المنطق ----------------
+def test_cross_up_down_and_none():
+    flat = [100.0] * 40
+    assert "buy" in {L.cross_signal(flat + [101, 103, 106, 110], n) for n in range(40, 44)}
+    assert "sell" in {L.cross_signal(flat + [99, 97, 94, 90], n) for n in range(40, 44)}
+    assert L.cross_signal(flat) is None
+
+
+def test_cross_uses_sma16_vs_sma26():
+    closes = [10.0] * 30 + [10, 10, 10, 20]       # الأخيرة ترفع السريع فوق البطيء مرة واحدة
+    sigs = [L.cross_signal(closes[:n]) for n in range(27, len(closes) + 1)]
+    assert sigs.count("buy") == 1 and sigs[-1] == "buy"
+
+
+def test_size_scales_with_balance_and_refuses_oversized():
+    lots_small, _, r = L.size_trade(SPEC, 30, 20, 4.0)
+    lots_big, _, _ = L.size_trade(SPEC, 300, 20, 4.0)
+    assert r is None and lots_small == 0.01 and lots_big == 0.15
+    lots, loss, why = L.size_trade(SPEC, 30, 20, 40.0)       # أصغر لوت سيخسر 40$ مقابل 6$ مطلوبة
+    assert lots is None and "تُرك" in why
+
+
+def test_stop_target_is_one_to_two():
+    sl, tp = L.stop_and_target("buy", 100.0, 3.0, 2.0)
+    assert (sl, tp) == (97.0, 106.0)
+    sl, tp = L.stop_and_target("sell", 100.0, 3.0, 2.0)
+    assert (sl, tp) == (103.0, 94.0)
+
+
+def test_ladder_stop():
+    assert L.ladder_stop("buy", 100, 98, 101.9) is None
+    assert L.ladder_stop("buy", 100, 98, 102.1) == pytest.approx(100.2)
+    assert L.ladder_stop("buy", 100, 98, 104.5) == 102
+    assert L.ladder_stop("sell", 100, 102, 97.5) == pytest.approx(99.8)
+
+
+def test_frame_escalation_three_losses_and_step_down_on_win():
+    tf, losses = 0, 0
+    for _ in range(2):
+        tf, losses, _ = L.after_trade(tf, losses, -1)
+    assert (tf, losses) == (0, 2)
+    tf, losses, _ = L.after_trade(tf, losses, -1)
+    assert (tf, losses) == (1, 0)                       # 3 خسائر ← M15
+    for _ in range(3):
+        tf, losses, _ = L.after_trade(tf, losses, -1)
+    assert tf == 2                                      # ← H1
+    for _ in range(3):
+        tf, losses, _ = L.after_trade(tf, losses, -1)
+    assert tf == 2                                      # الساعة هي الحد الأقصى
+    tf, losses, res = L.after_trade(tf, 2, 5)
+    assert (tf, losses, res) == (1, 0, "win")           # ربح ← ينزل فريماً واحداً فقط
+    tf, _, _ = L.after_trade(0, 0, 5)
+    assert tf == 0
+
+
+# ---------------- الأخبار ----------------
+def _news(events, now):
+    return NewsFilter(30, 30, ("USD",), fetch=lambda: events, now=lambda: now)
+
+
+def test_news_blocks_around_high_impact_usd():
+    t0 = 1_800_000_000
+    from datetime import datetime, timezone
+    iso = lambda ts: datetime.fromtimestamp(ts, timezone.utc).isoformat()
+    ev = [{"title": "NFP", "country": "USD", "impact": "High", "date": iso(t0)},
+          {"title": "Minor", "country": "USD", "impact": "Low", "date": iso(t0 + 4000)},
+          {"title": "EUR thing", "country": "EUR", "impact": "High", "date": iso(t0 + 4000)}]
+    assert _news(ev, t0 - 20 * 60).check()[0] is True       # قبل الخبر بـ20 دقيقة
+    assert _news(ev, t0 + 29 * 60).check()[0] is True       # بعده بـ29 دقيقة
+    assert _news(ev, t0 - 40 * 60).check()[0] is False
+    assert _news(ev, t0 + 31 * 60).check()[0] is False
+    assert _news(ev, t0 + 4000).check()[0] is False         # لا تأثير للدرجة المنخفضة ولا لعملة أخرى
+
+
+def test_news_fail_closed_when_feed_down():
+    def boom():
+        raise RuntimeError("down")
+    n = NewsFilter(fetch=boom, now=lambda: 1000.0)
+    blocked, why, _ = n.check()
+    assert blocked and "تعذّر" in why
+
+
+# ---------------- البوت (وسيط مزيّف) ----------------
+class FakeEx:
+    def __init__(self):
+        self.price = 100.0
+        self.rows = {}
+        self.pos = {}
+        self.placed, self.modified, self.closed, self.profit = [], [], [], {}
+        self.next = 1000
+        self.client = type("C", (), {"account_info": lambda s: {"balance": 30.0}})()
+
+    def candle_rows(self, tf, count, symbol=None):
+        self.price = self.rows[tf][-1][4] if not self.pos else self.price
+        return self.rows[tf]
+
+    def _spec(self, s):
+        return SPEC
+
+    def price_digits(self, s):
+        return 2
+
+    def place_sized(self, s, side, lots, sl, tp):
+        self.next += 1
+        self.placed.append((s, side, lots, sl, tp))
+        self.pos[self.next] = {"ticket": self.next, "symbol": s, "openPrice": self.price, "stopLoss": sl, "side": side}
+        return self.next
+
+    def positions_raw(self):
+        return list(self.pos.values())
+
+    def bars_for(self, s, since):
+        return [(self.price, self.price)], 1.0, self.price
+
+    def modify_sl(self, ticket, sl):
+        self.modified.append((ticket, sl))
+        self.pos[ticket]["stopLoss"] = sl
+
+    def close_position(self, ticket):
+        self.closed.append(ticket)
+        self.pos.pop(ticket, None)
+        self.profit[ticket] = -0.5
+
+    def closed_profit(self, ticket, since):
+        return self.profit.get(ticket)
+
+
+def _rows_cross_up(n=60, base=100.0):
+    rows, t = [], 1_700_000_000.0
+    for i in range(n):
+        c = base if i < n - 2 else base + 10                      # آخر شمعة مكتملة (n-2) تقطع صعوداً
+        rows.append((t + i * 300, c, c + 0.5, c - 0.5, c))
+    return rows
+
+
+@pytest.fixture()
+def env(tmp_path):
+    ex = FakeEx()
+    j = Journal(tmp_path)
+    clock = {"t": 1_700_100_000.0}
+    on = {"v": True}
+    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3)
+    return ex, j, bot, clock, on
+
+
+def _events(j, name):
+    return [e for e in j.read("events.jsonl") if e["event"] == name]
+
+
+def test_entry_on_cross_with_sized_lot_and_1_to_2(env):
+    ex, j, bot, clock, on = env
+    ex.rows["M5"] = _rows_cross_up()
+    bot.tick()
+    assert len(ex.placed) == 1
+    s, side, lots, sl, tp = ex.placed[0]
+    assert side == "buy" and lots * 260 <= 6.5 and lots >= 0.01       # لوت من الرصيد: ~6$ مخاطرة (20% من 30$)
+    assert (tp - ex.rows["M5"][-1][4]) == pytest.approx(2 * (ex.rows["M5"][-1][4] - sl), abs=0.02)
+    bot.tick()
+    assert len(ex.placed) == 1                      # صفقة واحدة لكل رمز، ولا إعادة دخول على نفس الشمعة
+
+
+def test_disabled_bot_does_not_enter_but_manages(env):
+    ex, j, bot, clock, on = env
+    ex.rows["M5"] = _rows_cross_up()
+    on["v"] = False
+    bot.tick()
+    assert ex.placed == []
+
+
+def test_news_block_prevents_entry(env, tmp_path):
+    ex, j, bot, clock, on = env
+    t = clock["t"]
+    from datetime import datetime, timezone
+    bot.news = _news([{"title": "FOMC", "country": "USD", "impact": "High",
+                       "date": datetime.fromtimestamp(t + 600, timezone.utc).isoformat()}], t)
+    ex.rows["M5"] = _rows_cross_up()
+    bot.tick()
+    assert ex.placed == [] and _events(j, "skip")[0]["reason"].startswith("وقت خبر")
+
+
+def test_trailing_stop_moves_after_1r_and_never_back(env):
+    ex, j, bot, clock, on = env
+    ex.rows["M5"] = _rows_cross_up()
+    bot.tick()
+    tk = ex.next
+    d = bot.sym["XAUUSDm"]
+    risk = abs(d["entry"] - d["sl0"])
+    ex.price = d["entry"] + 1.2 * risk
+    clock["t"] += 3
+    bot.tick()
+    assert ex.modified and ex.modified[-1][1] == pytest.approx(d["entry"] + 0.1 * risk, abs=0.02)
+    ex.price = d["entry"] + 0.3 * risk                # رجوع السعر: الوقف لا يرجع
+    clock["t"] += 3
+    n = len(ex.modified)
+    bot.tick()
+    assert len(ex.modified) == n and d["stop"] >= d["entry"]
+
+
+def test_time_exit_closes_and_loss_counts(env):
+    ex, j, bot, clock, on = env
+    ex.rows["M5"] = _rows_cross_up()
+    bot.tick()
+    tk = ex.next
+    clock["t"] += 3 * 300 + 5                          # تجاوز 3 شموع M5
+    bot.tick()
+    assert ex.closed == [tk] and _events(j, "time_exit")
+    clock["t"] += 3
+    bot.tick()                                         # يكتشف الإغلاق ويقرأ الربح (-0.5)
+    d = bot.sym["XAUUSDm"]
+    assert d["ticket"] is None and d["losses"] == 1 and d["tf"] == 0 and d["losses_total"] == 1
+    assert j.read("trades.jsonl")[-1]["result"] == "loss"
+
+
+def test_three_losses_raise_frame_and_state_persists(env, tmp_path):
+    ex, j, bot, clock, on = env
+    for k in range(3):
+        ex.rows["M5"] = _rows_cross_up(base=100 + k)
+        ex.rows["M5"] = [(t + k * 100000, o, h, l, c) for t, o, h, l, c in ex.rows["M5"]]
+        clock["t"] += 100
+        bot.tick()
+        assert ex.next and bot.sym["XAUUSDm"]["ticket"] is not None
+        clock["t"] += 3 * 300 + 5
+        bot.tick()
+        clock["t"] += 3
+        bot.tick()
+    assert bot.sym["XAUUSDm"]["tf"] == 1 and bot.sym["XAUUSDm"]["losses"] == 0
+    bot2 = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, news=None)
+    assert bot2.sym["XAUUSDm"]["tf"] == 1
+    assert json.loads((tmp_path / "state.json").read_text())["symbols"]["XAUUSDm"]["tf"] == 1
+
+
+def test_oversized_min_lot_is_skipped_not_forced(env):
+    ex, j, bot, clock, on = env
+    rows = _rows_cross_up()
+    rows = [(t, o * 100, h * 100, l * 100, c * 100) for t, o, h, l, c in rows]   # ATR كبير: أصغر لوت أكبر من اللازم
+    ex.rows["M5"] = rows
+    bot.tick()
+    assert ex.placed == [] and "تُرك" in bot.sym["XAUUSDm"]["decision"]

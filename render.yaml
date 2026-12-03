@@ -25,11 +25,5 @@ services:
         sync: false
       - key: GITHUB_TOKEN
         sync: false
-      - key: TG_API_ID
-        sync: false
-      - key: TG_API_HASH
-        sync: false
-      - key: TG_SESSION
-        sync: false
-      - key: TG_CHANNELS
-        value: "Free Forex Signals=-1001695031756,Master blue=-1003696057640,Liquidity Trader=-1003754368542,Trade Sniper=-1004312056334"
+      - key: SCALPER_SYMBOLS
+        value: "XAUUSDm,BTCUSDm,US30m"

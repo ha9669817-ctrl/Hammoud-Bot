@@ -294,6 +294,32 @@ class SignalExecutor:
             raise TickerAllError(502, "NO_TICKET", f"الرد بلا رقم تذكرة: {str(res)[:120]}")
         return ticket
 
+    def place_sized(self, symbol, side, lots, sl, tp=None):
+        """دخول سوق بحجم محسوب (للسكالب)."""
+        res = self.client.open_market(symbol, side, lots, sl, tp)
+        ticket = (res or {}).get("ticket")
+        if ticket is None:
+            raise TickerAllError(502, "NO_TICKET", f"الرد بلا رقم تذكرة: {str(res)[:120]}")
+        return ticket
+
+    def close_position(self, ticket):
+        """إغلاق مركز بسعر السوق. مسار REST غير موثّق: نجرّب الصيغ المعقولة ونحفظ الناجحة (مثل التعديل)."""
+        variants = [("DELETE", f"/positions/{ticket}"), ("POST", f"/positions/{ticket}/close")]
+        known = self.store.meta_get("ta_close_variant")
+        if known is not None and 0 <= known < len(variants):
+            variants = [variants[known]] + [v for i, v in enumerate(variants) if i != known]
+        last = None
+        for method, path in variants:
+            try:
+                res = self.client._acct(method, path, None, idem=True)
+                self.store.meta_set("ta_close_variant", ["DELETE", "POST"].index(method))
+                return res
+            except TickerAllError as e:
+                last = e
+                if e.status not in (404, 405):
+                    raise
+        raise last
+
     def open_tickets_for(self, symbol):
         return {p.get("ticket"): "open" for p in self.positions_raw()
                 if p.get("symbol") == symbol and p.get("ticket") is not None}

@@ -4,9 +4,6 @@ import sys
 
 import pytest
 
-STRUCT = "XAUUSD BUY\nEntry: 4038 - 4048\nSL: 4033\nTP1: 4053\nTP2: 4058\nTP3: 4063"
-
-
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DISABLE_SCHEDULER", "1")
@@ -26,36 +23,24 @@ H = {"X-Admin-Password": "pw"}
 def test_health_and_index(client):
     assert client.get("/health").json == {"ok": True}
     r = client.get("/")
-    assert r.status_code == 200 and "بوت التوصيات" in r.get_data(as_text=True)
+    assert r.status_code == 200 and "سكالب التقاطع" in r.get_data(as_text=True)
 
 
 def test_state_default_off(client):
     s = client.get("/api/state").json
-    assert s["on"] is False and s["mode_ready"] is False
-    assert s["channels"] == ["Free Forex Signals", "Master blue", "Liquidity Trader", "Trade Sniper"]
+    assert s["on"] is False and s["mode_ready"] is False and s["symbols"] == {}
 
 
 def test_admin_routes_need_password(client):
-    for method, path in [("post", "/api/signalbot/toggle"), ("post", "/api/signalbot/message"),
+    for method, path in [("post", "/api/bot/toggle"), ("post", "/api/bot/reset-frames"),
                          ("post", "/api/history/start"), ("get", "/api/history/status"),
                          ("get", "/api/history/zip")]:
         assert getattr(client, method)(path, json={}).status_code == 401
 
 
 def test_toggle_on_refused_without_demo_mode(client):
-    r = client.post("/api/signalbot/toggle", json={"on": True}, headers=H)
+    r = client.post("/api/bot/toggle", json={"on": True}, headers=H)
     assert r.status_code == 400 and client.get("/api/state").json["on"] is False
-
-
-def test_manual_message_dry_parse_and_validation(client):
-    r = client.post("/api/signalbot/message", json={"channel": "Master blue", "text": STRUCT, "dry": True}, headers=H)
-    assert r.json["parsed"]["side"] == "buy"
-    assert client.post("/api/signalbot/message", json={"channel": "x", "text": STRUCT}, headers=H).status_code == 400
-    r = client.post("/api/signalbot/message", json={"channel": "Master blue", "text": "hello"}, headers=H)
-    assert r.json["ok"] is False
-    # تنفيذ حقيقي بلا بوت مشغّل يُرفض بوضوح
-    r = client.post("/api/signalbot/message", json={"channel": "Master blue", "text": STRUCT}, headers=H)
-    assert r.status_code == 400
 
 
 def test_history_start_requires_broker(client):
@@ -87,24 +72,15 @@ def test_boot_does_not_wait_for_hanging_persistence(client, monkeypatch):
     class FakeBot:
         def __init__(self, *a, **k):
             self.j = object()
-            self.trades = {}
-
-    class FakeRunner:
-        def __init__(self, *a, **k): self.state = {}
-        def start(self): pass
-        def push(self, *a): pass
-
-    class FakeTg:
-        def __init__(self, *a, **k): self.state = {}
-        def start(self): pass
+            self.state = {}
+        def tick(self): pass
 
     monkeypatch.setattr(appmod, "RESTORE_WAIT_S", 0.2)
     monkeypatch.setattr(appmod.Persist, "from_env", classmethod(lambda cls, f, s: FakePersist()))
     monkeypatch.setattr(appmod, "SignalExecutor", FakeEx)
-    monkeypatch.setattr(appmod, "SignalBot", FakeBot)
-    monkeypatch.setattr(appmod, "Runner", FakeRunner)
-    monkeypatch.setattr(appmod, "ManualManager", lambda *a, **k: None)
-    monkeypatch.setattr(appmod, "TelegramIngest", FakeTg)
+    monkeypatch.setattr(appmod, "Scalper", FakeBot)
+    monkeypatch.setattr(appmod, "NewsFilter", lambda **k: None)
+    monkeypatch.setattr(appmod, "_loop", lambda bot: None)
     monkeypatch.setattr(appmod, "Journal", lambda p: object())
     appmod.SB.update(bot=None, persist=None, error=None)
     t0 = _t.time()
