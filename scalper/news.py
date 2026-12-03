@@ -89,8 +89,9 @@ class NewsFilter:
             self.error = f"{type(ex).__name__}: {str(ex)[:220]}"
             self.retry_at = t + 120                    # نعيد المحاولة بعد دقيقتين
 
-    def check(self):
-        """(blocked, reason, next_event). blocked=True عند خبر قريب أو إذا لا تقويم موثوق."""
+    def check(self, ccys=None):
+        """(blocked, reason, next_event). blocked=True عند خبر قريب أو إذا لا تقويم موثوق.
+        ccys: عملات الرمز المعني (مثلاً {"USD","EUR"} لليورو/دولار)؛ None = كل ما جُلب."""
         self.refresh()
         t = self.now()
         if not self.events and self.error:
@@ -98,7 +99,10 @@ class NewsFilter:
         if self.loaded_at is not None and t - self.loaded_at > STALE_S:
             return True, "تقويم الأخبار قديم: لا دخول احتياطاً", None
         nxt = None
+        want = {c.upper() for c in ccys} if ccys else None
         for ts, title, ccy in self.events:
+            if want is not None and ccy.upper() not in want and ccy.upper() != "ALL":
+                continue
             if ts - self.before <= t <= ts + self.after:
                 return True, f"وقت خبر: {title} ({ccy})", {"title": title, "at": ts}
             if ts > t and nxt is None:

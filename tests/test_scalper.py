@@ -330,3 +330,14 @@ def test_estimate_uses_last_price_when_broker_record_never_comes(env):
     bot.tick()
     assert d["ticket"] is None and d["wins"] == 1 and j.read("trades.jsonl")[-1]["src"] == "estimate"
     assert j.read("trades.jsonl")[-1]["profit"] == 2.97 and _events(j, "estimate")
+
+
+def test_eurusd_also_blocked_by_eur_news_but_gold_is_not():
+    from datetime import datetime, timezone
+    from scalper.bot import news_ccys
+    t0 = 1_800_000_000
+    iso = lambda ts: datetime.fromtimestamp(ts, timezone.utc).isoformat()
+    n = NewsFilter(30, 30, ("USD", "EUR"), fetch=lambda: [{"title": "ECB Rate", "country": "EUR", "impact": "High", "date": iso(t0)}],
+                   now=lambda: t0 - 600)
+    assert n.check(news_ccys("EURUSDm"))[0] is True
+    assert n.check(news_ccys("XAUUSDm"))[0] is False

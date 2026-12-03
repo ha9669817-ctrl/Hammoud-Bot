@@ -26,4 +26,4 @@ services:
       - key: GITHUB_TOKEN
         sync: false
       - key: SCALPER_SYMBOLS
-        value: "XAUUSDm,BTCUSDm,US30m"
+        value: "XAUUSDm,BTCUSDm,US30m,EURUSDm"

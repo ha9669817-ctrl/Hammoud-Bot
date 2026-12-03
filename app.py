@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent
 DB_PATH = os.getenv("DB_PATH", str(ROOT / "data" / "bot.db"))
 DATA_DIR = Path(DB_PATH).resolve().parent
 HIST_DIR = DATA_DIR / "history"
-DEFAULT_SYMBOLS = "XAUUSDm,BTCUSDm,US30m"
+DEFAULT_SYMBOLS = "XAUUSDm,BTCUSDm,US30m,EURUSDm"
 TICK_S, ERROR_WAIT_S = 2, 10
 NEW_EVENTS = {"entry", "skip", "trail", "time_exit", "result", "estimate"}
 NEW_ERR = {"scalper", "trail", "close", "closed_profit"}
@@ -103,7 +103,7 @@ def boot():
             SB["stage"] = "إنشاء البوت"
             symbols = [x.strip() for x in (os.getenv("SCALPER_SYMBOLS") or DEFAULT_SYMBOLS).replace(";", ",").split(",") if x.strip()]
             news = NewsFilter(before_min=_env_float("NEWS_BEFORE_MIN", 30), after_min=_env_float("NEWS_AFTER_MIN", 30),
-                              currencies=[c for c in (os.getenv("NEWS_CURRENCIES") or "USD").replace(";", ",").split(",") if c.strip()],
+                              currencies=[c for c in (os.getenv("NEWS_CURRENCIES") or "USD,EUR").replace(";", ",").split(",") if c.strip()],
                               cache_file=DATA_DIR / "signalbot" / "news_cache.json")
             bot = Scalper(executor, Journal(DATA_DIR / "signalbot"), symbols, is_on, news=news,
                           risk_pct=_env_float("RISK_PCT", 25), rr=_env_float("TP_R", 2.0),

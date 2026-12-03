@@ -18,6 +18,12 @@ def _pick(d, *keys):
     return None
 
 
+def news_ccys(symbol):
+    """عملات الأخبار المؤثرة على الرمز: الدولار للكل، ويضاف اليورو لزوج اليورو."""
+    u = symbol.upper()
+    return {"USD", "EUR"} if u.startswith("EURUSD") else {"USD"}
+
+
 def _closed_error(e):
     m = str(e)
     return "POSITION_CLOSED" in m or "10036" in m
@@ -61,7 +67,10 @@ class Scalper:
         errs = []
         for s, d in self.sym.items():
             try:
-                self._symbol(s, d, t, blocked, why)
+                nb, nw = blocked, why
+                if self.news is not None:
+                    nb, nw, _ = self.news.check(news_ccys(s))
+                self._symbol(s, d, t, nb, nw)
                 d["error"] = None
             except Exception as e:
                 d["error"] = f"{type(e).__name__}: {str(e)[:120]}"
