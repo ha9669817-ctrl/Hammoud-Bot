@@ -41,10 +41,10 @@ def test_stop_target_is_one_to_two():
 
 
 def test_ladder_stop():
-    assert L.ladder_stop("buy", 100, 98, 101.9) is None
-    assert L.ladder_stop("buy", 100, 98, 102.1) == pytest.approx(100.2)
-    assert L.ladder_stop("buy", 100, 98, 104.5) == 102
-    assert L.ladder_stop("sell", 100, 102, 97.5) == pytest.approx(99.8)
+    assert L.ladder_stop("buy", 100, 98, 100.9) is None                        # أقل من نصف المخاطرة (1.0)
+    assert L.ladder_stop("buy", 100, 98, 101.0) == pytest.approx(100.5)         # نصف المخاطرة: يؤمَّن نصف الربح
+    assert L.ladder_stop("buy", 100, 98, 104.0) == pytest.approx(102.0)
+    assert L.ladder_stop("sell", 100, 102, 97.0) == pytest.approx(98.5)
 
 
 def test_frame_escalation_three_losses_and_step_down_on_win():
@@ -204,7 +204,7 @@ def test_trailing_stop_moves_after_1r_and_never_back(env):
     ex.price = d["entry"] + 1.2 * risk
     clock["t"] += 3
     bot.tick()
-    assert ex.modified and ex.modified[-1][1] == pytest.approx(d["entry"] + 0.1 * risk, abs=0.02)
+    assert ex.modified and ex.modified[-1][1] == pytest.approx(d["entry"] + 0.5 * 1.2 * risk, abs=0.02)
     ex.price = d["entry"] + 0.3 * risk                # رجوع السعر: الوقف لا يرجع
     clock["t"] += 3
     n = len(ex.modified)
@@ -282,16 +282,19 @@ def test_no_money_is_skipped_with_clear_reason_not_error(env):
     assert _events(j, "skip") and not _events(j, "error")
 
 
-def test_default_has_no_time_exit(tmp_path):
+def test_default_time_exit_is_24_bars_not_15_minutes(tmp_path):
     ex = FakeEx()
     clock = {"t": 1_700_100_000.0}
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"])      # الافتراضي بلا حد زمني
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"])      # الافتراضي 24 شمعة
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert len(ex.placed) == 1
-    clock["t"] += 6 * 3600
+    clock["t"] += 3 * 300 + 5                          # 15 دقيقة (السلوك القديم المبكر): لا إغلاق الآن
     bot.tick()
     assert ex.closed == [] and bot.sym["XAUUSDm"]["ticket"] is not None
+    clock["t"] += 24 * 300                             # بعد ساعتين: يُغلق
+    bot.tick()
+    assert len(ex.closed) == 1
 
 
 def test_waits_for_broker_profit_instead_of_guessing_loss(env):
@@ -341,3 +344,18 @@ def test_eurusd_also_blocked_by_eur_news_but_gold_is_not():
                    now=lambda: t0 - 600)
     assert n.check(news_ccys("EURUSDm"))[0] is True
     assert n.check(news_ccys("XAUUSDm"))[0] is False
+
+
+def test_trailing_works_from_broker_floating_profit_even_if_candles_fail(env):
+    """سبب شكوى المستخدم المحتمل: شموع الدقيقة لا تصل لبعض الرموز فلا يتحدّث أعلى سعر ولا يتحرك الوقف."""
+    ex, j, bot, clock, on = env
+    ex.rows["M5"] = _rows_cross_up()
+    bot.tick()
+    tk = ex.next
+    d = bot.sym["XAUUSDm"]
+    ex.bars_for = lambda s, since: ([], None, None)           # لا شموع دقيقة
+    risk = abs(d["entry"] - d["sl0"])
+    ex.pos[tk]["profit"] = 0.8 * risk * 100 * d["lots"]       # ربح عائم = 0.8R
+    clock["t"] += 3
+    bot.tick()
+    assert ex.modified and ex.modified[-1][1] == pytest.approx(d["entry"] + 0.5 * 0.8 * risk, abs=0.02)

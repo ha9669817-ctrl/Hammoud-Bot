@@ -6,7 +6,8 @@ FRAME_SEC = {"M5": 300, "M15": 900, "H1": 3600}
 FAST, SLOW = 16, 26                          # SMA على الإغلاق، بلا إزاحة (من إعدادات المستخدم)
 ATR_N = 14
 LOSSES_TO_ESCALATE = 3
-LOCK_R = 0.1                                 # بعد +1R يُؤمَّن الدخول + 0.1R
+ACT_R = 0.5                                  # يبدأ الوقف المتحرك بعد ربح = نصف المخاطرة
+KEEP_FRAC = 0.5                              # ويؤمّن نصف أقصى ربح
 
 
 def sma(values, n):
@@ -81,17 +82,16 @@ def stop_and_target(side, price, dist, rr):
     return price - sign * dist, price + sign * rr * dist
 
 
-def ladder_stop(side, entry, sl0, best):
-    """سُلّم R: بعد 1R يُؤمَّن الدخول+0.1R، وبعد kR يُؤمَّن (k-1)R. يعيد None إن لم يبلغ +1R."""
+def ladder_stop(side, entry, sl0, best, act=ACT_R, keep=KEEP_FRAC):
+    """وقف متحرك بنسبة من الربح: بعد أن يبلغ الربح act×R (نصف المخاطرة) يُؤمَّن keep (50%) من أقصى ربح بلغه السعر.
+    يرتفع مع السعر ولا يرجع. يعيد None قبل بلوغ act."""
     risk = abs(entry - sl0)
     if risk <= 0:
         return None
     gain = (best - entry) if side == "buy" else (entry - best)
-    k = int(gain // risk)
-    if k < 1:
+    if gain < act * risk:
         return None
-    r = LOCK_R if k == 1 else k - 1
-    return entry + r * risk if side == "buy" else entry - r * risk
+    return entry + keep * gain if side == "buy" else entry - keep * gain
 
 
 def better_stop(side, old, new):

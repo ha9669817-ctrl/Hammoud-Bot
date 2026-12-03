@@ -107,7 +107,7 @@ def boot():
                               cache_file=DATA_DIR / "signalbot" / "news_cache.json")
             bot = Scalper(executor, Journal(DATA_DIR / "signalbot"), symbols, is_on, news=news,
                           risk_pct=_env_float("RISK_PCT", 25), rr=_env_float("TP_R", 2.0),
-                          hold_bars=int(_env_float("HOLD_BARS", 0)), sl_atr=_env_float("SL_ATR", 1.5))
+                          hold_bars=int(_env_float("HOLD_BARS", 24)), sl_atr=_env_float("SL_ATR", 1.5))
             threading.Thread(target=_loop, args=(bot,), daemon=True).start()
             SB.update(bot=bot, error=None, stage="تعمل")
             _log("اكتمل التشغيل")
