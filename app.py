@@ -21,7 +21,7 @@ DATA_DIR = Path(DB_PATH).resolve().parent
 HIST_DIR = DATA_DIR / "history"
 DEFAULT_SYMBOLS = "XAUUSDm,BTCUSDm,US30m"
 TICK_S, ERROR_WAIT_S = 2, 10
-NEW_EVENTS = {"entry", "skip", "trail", "time_exit", "result"}
+NEW_EVENTS = {"entry", "skip", "trail", "time_exit", "result", "estimate"}
 NEW_ERR = {"scalper", "trail", "close", "closed_profit"}
 
 app = Flask(__name__)
@@ -106,7 +106,7 @@ def boot():
                               currencies=[c for c in (os.getenv("NEWS_CURRENCIES") or "USD").replace(";", ",").split(",") if c.strip()],
                               cache_file=DATA_DIR / "signalbot" / "news_cache.json")
             bot = Scalper(executor, Journal(DATA_DIR / "signalbot"), symbols, is_on, news=news,
-                          risk_pct=_env_float("RISK_PCT", 20), rr=_env_float("TP_R", 2.0),
+                          risk_pct=_env_float("RISK_PCT", 25), rr=_env_float("TP_R", 2.0),
                           hold_bars=int(_env_float("HOLD_BARS", 0)), sl_atr=_env_float("SL_ATR", 1.5))
             threading.Thread(target=_loop, args=(bot,), daemon=True).start()
             SB.update(bot=bot, error=None, stage="تعمل")

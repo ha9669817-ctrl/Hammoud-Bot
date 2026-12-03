@@ -142,9 +142,11 @@ class TickerAllClient:
         want = str(ticket)
         data = self._acct("GET", "/history", params={"from": since_iso, "limit": 500})
         total, has_exit = 0.0, False
-        for item in _items(data, "history", "items", "deals"):
-            if not isinstance(item, dict):
-                continue
+        rows = [x for x in _items(data, "history", "items", "deals") if isinstance(x, dict)]
+        first = rows[0] if rows else {}
+        self.history_debug = {"n": len(rows), "keys": sorted(first.keys())[:16],
+                              "ids": [{k: x.get(k) for k in HISTORY_ID_KEYS if x.get(k) is not None} for x in rows[-3:]], "want": want}
+        for item in rows:
             ids = {str(item[k]) for k in HISTORY_ID_KEYS if item.get(k) is not None}
             if want not in ids:
                 continue

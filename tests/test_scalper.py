@@ -116,7 +116,7 @@ class FakeEx:
     def place_sized(self, s, side, lots, sl, tp):
         self.next += 1
         self.placed.append((s, side, lots, sl, tp))
-        self.pos[self.next] = {"ticket": self.next, "symbol": s, "openPrice": self.price, "stopLoss": sl, "side": side}
+        self.pos[self.next] = {"ticket": self.next, "symbol": s, "openPrice": self.price, "stopLoss": sl, "side": side, "profit": 0.0}
         return self.next
 
     def positions_raw(self):
@@ -320,6 +320,7 @@ def test_estimate_uses_last_price_when_broker_record_never_comes(env):
     tk = ex.next
     d = bot.sym["XAUUSDm"]
     ex.price = d["entry"] + 1.0                        # السعر في صالحنا (شراء) عند آخر قراءة
+    ex.pos[tk]["profit"] = 2.97                        # الربح العائم الذي يعرضه الوسيط للمركز
     clock["t"] += 3
     bot.tick()
     ex.pos.pop(tk)
@@ -328,3 +329,4 @@ def test_estimate_uses_last_price_when_broker_record_never_comes(env):
     clock["t"] += 300
     bot.tick()
     assert d["ticket"] is None and d["wins"] == 1 and j.read("trades.jsonl")[-1]["src"] == "estimate"
+    assert j.read("trades.jsonl")[-1]["profit"] == 2.97 and _events(j, "estimate")

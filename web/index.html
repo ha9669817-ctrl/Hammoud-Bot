@@ -66,7 +66,7 @@ const store={get(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},
 const hdr=()=>({"Content-Type":"application/json","X-Admin-Password":$("pw").value});
 $("pw").value=store.get("pw");$("pw").addEventListener("input",()=>store.set("pw",$("pw").value));
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const AR={entry:"دخول",skip:"تخطّي",trail:"وقف متحرك",time_exit:"إغلاق بسبب الوقت",result:"نتيجة",error:"خطأ"};
+const AR={estimate:"تقدير الربح",entry:"دخول",skip:"تخطّي",trail:"وقف متحرك",time_exit:"إغلاق بسبب الوقت",result:"نتيجة",error:"خطأ"};
 async function post(path,body){
   $("msg").textContent="…";
   try{const r=await fetch(path,{method:"POST",headers:hdr(),body:JSON.stringify(body||{})});const j=await r.json();
@@ -81,6 +81,7 @@ function evText(e){
   if(e.event==="entry")return `${a}${s} ${e.side==="buy"?"شراء":"بيع"} ${e.tf} لوت ${e.lots}`;
   if(e.event==="result")return `${a}${s}: ${e.result==="win"?"ربح":"خسارة"} ${e.profit}$ ← ${e.tf_to}`;
   if(e.event==="skip")return `${a}${s}: ${e.reason}`;
+  if(e.event==="estimate")return `${a}${s}: ${e.profit}$ (سجل الوسيط لم يصل) ${e.history?("n="+e.history.n+" مفاتيح: "+(e.history.keys||[]).join(",")+" طلبنا: "+e.history.want+" ids: "+JSON.stringify(e.history.ids)):""}`;
   if(e.event==="trail")return `${a}${s} → ${e.new}`;
   if(e.event==="error")return `${a}: ${e.error||""}`;
   return a+s;

@@ -25,7 +25,7 @@ def _closed_error(e):
 
 class Scalper:
     def __init__(self, executor, journal, symbols, is_enabled, news=None, now=time.time,
-                 risk_pct=20.0, rr=2.0, hold_bars=0, sl_atr=1.5):
+                 risk_pct=25.0, rr=2.0, hold_bars=0, sl_atr=1.5):
         self.ex, self.j, self.is_enabled, self.news, self.now = executor, journal, is_enabled, news, now
         self.risk_pct, self.rr, self.hold_bars, self.sl_atr = risk_pct, rr, hold_bars, sl_atr
         saved = journal.load_state().get("symbols", {})
@@ -154,6 +154,12 @@ class Scalper:
             d["since"] = last_ts
         if close is not None:
             d["last_price"] = close
+        fp = _pick(pos, "profit", "unrealizedProfit", "unrealized_profit")
+        if fp is not None:
+            try:
+                d["last_profit"] = float(fp) + float(_pick(pos, "swap") or 0)
+            except (TypeError, ValueError):
+                pass
         # وقف متحرك
         new = L.ladder_stop(d["side"], d["entry"], d["sl0"], d["best"])
         if new is not None:
@@ -198,12 +204,17 @@ class Scalper:
             if t - d["_fin_t"] < CLOSE_WAIT_S:
                 return                                     # سجل الوسيط لم يظهر بعد: ننتظر ولا نخمّن
             src = "estimate"
-            try:
-                upp = self.ex.usd_per_price(s, d.get("lots") or 0)
-                sign = 1 if d["side"] == "buy" else -1
-                profit = sign * (d.get("last_price", d["entry"]) - d["entry"]) * upp
-            except Exception:
-                profit = 0.0
+            dbg = getattr(getattr(self.ex, "client", None), "history_debug", None)
+            if d.get("last_profit") is not None:
+                profit = d["last_profit"]              # آخر ربح عائم رأيناه للمركز قبل إغلاقه (أدق من السعر)
+            else:
+                try:
+                    upp = self.ex.usd_per_price(s, d.get("lots") or 0)
+                    sign = 1 if d["side"] == "buy" else -1
+                    profit = sign * (d.get("last_price", d["entry"]) - d["entry"]) * upp
+                except Exception:
+                    profit = 0.0
+            self.j.event("estimate", symbol=s, ticket=d["ticket"], profit=round(profit, 2), history=dbg)
         d.pop("_fin_t", None)
         old_tf = L.FRAMES[d["tf"]]
         d["tf"], d["losses"], res = L.after_trade(d["tf"], d["losses"], profit)
