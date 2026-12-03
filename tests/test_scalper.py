@@ -265,3 +265,15 @@ def test_news_uses_disk_cache_when_feed_fails(tmp_path):
     blocked, why, _ = later.check()
     assert blocked and "وقت خبر" in why                                               # يعرف الخبر من النسخة المحفوظة
     assert NewsFilter(fetch=boom, now=lambda: t0 + 10, cache_file=cf).check()[0] is False
+
+
+def test_no_money_is_skipped_with_clear_reason_not_error(env):
+    ex, j, bot, clock, on = env
+    ex.rows["M5"] = _rows_cross_up()
+
+    def deny(*a, **k):
+        raise RuntimeError("422 NO_MONEY Broker rejected the order: NO_MONEY (retcode 10019)")
+    ex.place_sized = deny
+    bot.tick()
+    assert bot.sym["XAUUSDm"]["ticket"] is None and "الهامش" in bot.sym["XAUUSDm"]["decision"]
+    assert _events(j, "skip") and not _events(j, "error")

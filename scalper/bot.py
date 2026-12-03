@@ -112,7 +112,14 @@ class Scalper:
             return
         dg = self.ex.price_digits(s)
         sl, tp = L.stop_and_target(side, price, dist, self.rr)
-        ticket = self.ex.place_sized(s, side, lots, round(sl, dg), round(tp, dg))
+        try:
+            ticket = self.ex.place_sized(s, side, lots, round(sl, dg), round(tp, dg))
+        except Exception as e:
+            if "NO_MONEY" in str(e) or "10019" in str(e):
+                d["decision"] = f"{tf}: الهامش لا يكفي لفتح {lots} لوت على {s}"
+                self.j.event("skip", symbol=s, side=side, reason=d["decision"])
+                return
+            raise
         d.update(ticket=ticket, side=side, entry=price, sl0=round(sl, dg), stop=round(sl, dg), tp=round(tp, dg),
                  best=price, open_ts=t, tf_open=tf, lots=lots, since=None, entries=d["entries"] + 1, _retry=0,
                  decision=f"{tf}: دخل {side} لوت {lots} وقف {sl:.5g} هدف {tp:.5g}")
