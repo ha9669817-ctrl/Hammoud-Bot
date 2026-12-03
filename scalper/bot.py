@@ -1,7 +1,7 @@
 """بوت السكالب: تقاطع SMA16/SMA26 على الإغلاق، فريم يتصعّد بعد 3 خسائر متتالية، لا دخول وقت الأخبار.
 
 لكل رمز: صفقة واحدة كحد أقصى. الوقف = 1.5×ATR والهدف ضعفه (ربح 2 مقابل خسارة 1) مع وقف متحرك بسُلّم R،
-HOLD_BARS=24 (الافتراضي، ساعتان على 5 دقائق): إن لم يضرب الوقف أو الهدف تُغلق بسعر السوق بعد هذا العدد من شموع فريمها؛ 0 = بلا حد. حساب تجريبي فقط (يفرضه الوسيط في broker.py).
+HOLD_BARS=8 (الافتراضي، 40 دقيقة على 5 دقائق): إن لم يضرب الوقف أو الهدف تُغلق بسعر السوق بعد هذا العدد من شموع فريمها؛ 0 = بلا حد. حساب تجريبي فقط (يفرضه الوسيط في broker.py).
 """
 import time
 
@@ -31,7 +31,7 @@ def _closed_error(e):
 
 class Scalper:
     def __init__(self, executor, journal, symbols, is_enabled, news=None, now=time.time,
-                 risk_pct=25.0, rr=2.0, hold_bars=24, sl_atr=1.5):
+                 risk_pct=25.0, rr=2.0, hold_bars=8, sl_atr=1.5):
         self.ex, self.j, self.is_enabled, self.news, self.now = executor, journal, is_enabled, news, now
         self.risk_pct, self.rr, self.hold_bars, self.sl_atr = risk_pct, rr, hold_bars, sl_atr
         saved = journal.load_state().get("symbols", {})

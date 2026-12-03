@@ -282,17 +282,17 @@ def test_no_money_is_skipped_with_clear_reason_not_error(env):
     assert _events(j, "skip") and not _events(j, "error")
 
 
-def test_default_time_exit_is_24_bars_not_15_minutes(tmp_path):
+def test_default_time_exit_is_8_bars_not_15_minutes(tmp_path):
     ex = FakeEx()
     clock = {"t": 1_700_100_000.0}
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"])      # الافتراضي 24 شمعة
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"])      # الافتراضي 8 شموع
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert len(ex.placed) == 1
     clock["t"] += 3 * 300 + 5                          # 15 دقيقة (السلوك القديم المبكر): لا إغلاق الآن
     bot.tick()
     assert ex.closed == [] and bot.sym["XAUUSDm"]["ticket"] is not None
-    clock["t"] += 24 * 300                             # بعد ساعتين: يُغلق
+    clock["t"] += 6 * 300                              # بعد 8 شموع (40 دقيقة): يُغلق
     bot.tick()
     assert len(ex.closed) == 1
 
