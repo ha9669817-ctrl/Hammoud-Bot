@@ -1,14 +1,14 @@
 """بوت السكالب: تقاطع SMA16/SMA26 على الإغلاق، فريم يتصعّد بعد 3 خسائر متتالية، لا دخول وقت الأخبار.
 
 لكل رمز: صفقة واحدة كحد أقصى. الوقف = 1.5×ATR والهدف ضعفه (ربح 2 مقابل خسارة 1) مع وقف متحرك بسُلّم R،
-ولا تطول الصفقة: تُغلق بسعر السوق بعد HOLD_BARS شموع من فريمها. حساب تجريبي فقط (يفرضه الوسيط في broker.py).
+HOLD_BARS=0 (الافتراضي): بلا حد زمني، الوقف والهدف يقرران. إن ضُبط رقم أُغلقت بسعر السوق بعد هذا العدد من شموع فريمها. حساب تجريبي فقط (يفرضه الوسيط في broker.py).
 """
 import time
 
 from . import logic as L
 
 TICK_CHECK_S = 20          # أقل فاصل بين فحصين للشموع لكل رمز
-CLOSE_RETRY = 8            # عدد المحاولات لقراءة ربح صفقة أُغلقت قبل أن نستنتجه
+CLOSE_WAIT_S = 240         # ننتظر سجل الوسيط حتى 4 دقائق قبل أن نقدّر ربح صفقة أُغلقت
 
 
 def _pick(d, *keys):
@@ -25,7 +25,7 @@ def _closed_error(e):
 
 class Scalper:
     def __init__(self, executor, journal, symbols, is_enabled, news=None, now=time.time,
-                 risk_pct=20.0, rr=2.0, hold_bars=3, sl_atr=1.5):
+                 risk_pct=20.0, rr=2.0, hold_bars=0, sl_atr=1.5):
         self.ex, self.j, self.is_enabled, self.news, self.now = executor, journal, is_enabled, news, now
         self.risk_pct, self.rr, self.hold_bars, self.sl_atr = risk_pct, rr, hold_bars, sl_atr
         saved = journal.load_state().get("symbols", {})
@@ -152,6 +152,8 @@ class Scalper:
             d["best"] = max(d["best"], hi) if d["side"] == "buy" else min(d["best"], lo)
         if last_ts:
             d["since"] = last_ts
+        if close is not None:
+            d["last_price"] = close
         # وقف متحرك
         new = L.ladder_stop(d["side"], d["entry"], d["sl0"], d["best"])
         if new is not None:
@@ -168,7 +170,7 @@ class Scalper:
                         self.j.event("error", where="trail", ticket=d["ticket"], error=str(e)[:160])
         # لا تطول الصفقة
         limit = self.hold_bars * L.FRAME_SEC[d.get("tf_open", "M5")]
-        if t - d["open_ts"] >= limit and not d.get("closing"):
+        if self.hold_bars and t - d["open_ts"] >= limit and not d.get("closing"):
             try:
                 self.ex.close_position(d["ticket"])
                 d["closing"] = True
@@ -190,21 +192,28 @@ class Scalper:
             profit = self.ex.closed_profit(d["ticket"], since)
         except Exception as e:
             self.j.event("error", where="closed_profit", ticket=d["ticket"], error=str(e)[:160])
+        src = "broker"
         if profit is None:
-            d["_retry"] += 1
-            if d["_retry"] < CLOSE_RETRY:
-                return
-            fav = (d["stop"] > d["entry"]) if d["side"] == "buy" else (d["stop"] < d["entry"])
-            profit = 0.01 if fav else -0.01          # لم نجد السجل: نستنتج من الوقف الأخير
+            d.setdefault("_fin_t", t)
+            if t - d["_fin_t"] < CLOSE_WAIT_S:
+                return                                     # سجل الوسيط لم يظهر بعد: ننتظر ولا نخمّن
+            src = "estimate"
+            try:
+                upp = self.ex.usd_per_price(s, d.get("lots") or 0)
+                sign = 1 if d["side"] == "buy" else -1
+                profit = sign * (d.get("last_price", d["entry"]) - d["entry"]) * upp
+            except Exception:
+                profit = 0.0
+        d.pop("_fin_t", None)
         old_tf = L.FRAMES[d["tf"]]
         d["tf"], d["losses"], res = L.after_trade(d["tf"], d["losses"], profit)
         d["wins" if res == "win" else "losses_total"] += 1
         d["pnl"] = round(d["pnl"] + profit, 2)
         new_tf = L.FRAMES[d["tf"]]
         self.j.trade({"symbol": s, "ticket": d["ticket"], "side": d["side"], "tf": old_tf, "profit": round(profit, 2),
-                      "result": res, "next_tf": new_tf, "held_s": int(t - d["open_ts"])})
+                      "result": res, "next_tf": new_tf, "held_s": int(t - d["open_ts"]), "src": src})
         self.j.event("result", symbol=s, ticket=d["ticket"], profit=round(profit, 2), result=res, tf_from=old_tf, tf_to=new_tf,
-                     losses_in_row=d["losses"])
+                     losses_in_row=d["losses"], src=src)
         for k in ("ticket", "closing", "synced"):
             d[k] = None if k == "ticket" else False
         d["decision"] = f"انتهت الصفقة {res} ({profit:+.2f}$) → الفريم التالي {new_tf}"

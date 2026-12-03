@@ -137,6 +137,9 @@ class FakeEx:
     def closed_profit(self, ticket, since):
         return self.profit.get(ticket)
 
+    def usd_per_price(self, symbol, lots):
+        return 100.0 * lots
+
 
 def _rows_cross_up(n=60, base=100.0):
     rows, t = [], 1_700_000_000.0
@@ -277,3 +280,51 @@ def test_no_money_is_skipped_with_clear_reason_not_error(env):
     bot.tick()
     assert bot.sym["XAUUSDm"]["ticket"] is None and "الهامش" in bot.sym["XAUUSDm"]["decision"]
     assert _events(j, "skip") and not _events(j, "error")
+
+
+def test_default_has_no_time_exit(tmp_path):
+    ex = FakeEx()
+    clock = {"t": 1_700_100_000.0}
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"])      # الافتراضي بلا حد زمني
+    ex.rows["M5"] = _rows_cross_up()
+    bot.tick()
+    assert len(ex.placed) == 1
+    clock["t"] += 6 * 3600
+    bot.tick()
+    assert ex.closed == [] and bot.sym["XAUUSDm"]["ticket"] is not None
+
+
+def test_waits_for_broker_profit_instead_of_guessing_loss(env):
+    """الخطأ الذي ظهر: صفقة رابحة سُجّلت خسارة لأن سجل الوسيط تأخر. الآن ننتظر ثم نستعمل الربح الحقيقي."""
+    ex, j, bot, clock, on = env
+    ex.rows["M5"] = _rows_cross_up()
+    bot.tick()
+    tk = ex.next
+    ex.pos.pop(tk)                                     # أُغلقت من الوسيط (وقف/هدف) والسجل لم يصل بعد
+    for _ in range(20):                                # 40 ثانية بلا سجل: لا نتيجة ولا تغيير فريم
+        clock["t"] += 2
+        bot.tick()
+    d = bot.sym["XAUUSDm"]
+    assert d["ticket"] is not None and d["losses_total"] == 0 and d["losses"] == 0
+    ex.profit[tk] = 2.97                               # وصل السجل: ربح حقيقي
+    clock["t"] += 2
+    bot.tick()
+    assert d["ticket"] is None and d["wins"] == 1 and d["pnl"] == 2.97 and d["losses"] == 0
+    assert j.read("trades.jsonl")[-1]["src"] == "broker"
+
+
+def test_estimate_uses_last_price_when_broker_record_never_comes(env):
+    ex, j, bot, clock, on = env
+    ex.rows["M5"] = _rows_cross_up()
+    bot.tick()
+    tk = ex.next
+    d = bot.sym["XAUUSDm"]
+    ex.price = d["entry"] + 1.0                        # السعر في صالحنا (شراء) عند آخر قراءة
+    clock["t"] += 3
+    bot.tick()
+    ex.pos.pop(tk)
+    clock["t"] += 300                                  # تجاوز مهلة الانتظار والسجل لم يصل
+    bot.tick()
+    clock["t"] += 300
+    bot.tick()
+    assert d["ticket"] is None and d["wins"] == 1 and j.read("trades.jsonl")[-1]["src"] == "estimate"
