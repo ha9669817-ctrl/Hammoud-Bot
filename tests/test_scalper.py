@@ -155,7 +155,7 @@ def env(tmp_path):
     j = Journal(tmp_path)
     clock = {"t": 1_700_100_000.0}
     on = {"v": True}
-    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3)
+    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3, rr=2.0)
     return ex, j, bot, clock, on
 
 
@@ -194,7 +194,7 @@ def test_news_block_prevents_entry(env, tmp_path):
     assert ex.placed == [] and _events(j, "skip")[0]["reason"].startswith("وقت خبر")
 
 
-def test_trailing_stop_moves_after_1r_and_never_back(env):
+def test_ladder_fraction_mode_still_available_trailing_after_1r_and_never_back(env):
     ex, j, bot, clock, on = env
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
@@ -204,7 +204,7 @@ def test_trailing_stop_moves_after_1r_and_never_back(env):
     ex.price = d["entry"] + 1.2 * risk
     clock["t"] += 3
     bot.tick()
-    assert ex.modified and ex.modified[-1][1] == pytest.approx(d["entry"] + 0.5 * 1.2 * risk, abs=0.02)
+    assert ex.modified and ex.modified[-1][1] == pytest.approx(d["entry"] + 0.02 * risk, abs=0.02)      # وقف الفجوة: تأمين الدخول عند 1R
     ex.price = d["entry"] + 0.3 * risk                # رجوع السعر: الوقف لا يرجع
     clock["t"] += 3
     n = len(ex.modified)
@@ -282,17 +282,17 @@ def test_no_money_is_skipped_with_clear_reason_not_error(env):
     assert _events(j, "skip") and not _events(j, "error")
 
 
-def test_default_time_exit_is_8_bars_not_15_minutes(tmp_path):
+def test_default_time_exit_is_12_bars_for_stalled_trades(tmp_path):
     ex = FakeEx()
     clock = {"t": 1_700_100_000.0}
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"])      # الافتراضي 8 شموع
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"])      # الافتراضي 12 شمعة
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert len(ex.placed) == 1
     clock["t"] += 3 * 300 + 5                          # 15 دقيقة (السلوك القديم المبكر): لا إغلاق الآن
     bot.tick()
     assert ex.closed == [] and bot.sym["XAUUSDm"]["ticket"] is not None
-    clock["t"] += 6 * 300                              # بعد 8 شموع (40 دقيقة): يُغلق
+    clock["t"] += 9 * 300                              # بعد 12 شمعة (ساعة): الصفقة الراكدة تُغلق
     bot.tick()
     assert len(ex.closed) == 1
 
@@ -355,7 +355,32 @@ def test_trailing_works_from_broker_floating_profit_even_if_candles_fail(env):
     d = bot.sym["XAUUSDm"]
     ex.bars_for = lambda s, since: ([], None, None)           # لا شموع دقيقة
     risk = abs(d["entry"] - d["sl0"])
-    ex.pos[tk]["profit"] = 0.8 * risk * 100 * d["lots"]       # ربح عائم = 0.8R
+    ex.pos[tk]["profit"] = 2.5 * risk * 100 * d["lots"]       # ربح عائم = 2.5R
     clock["t"] += 3
     bot.tick()
-    assert ex.modified and ex.modified[-1][1] == pytest.approx(d["entry"] + 0.5 * 0.8 * risk, abs=0.02)
+    assert ex.modified and ex.modified[-1][1] == pytest.approx(d["entry"] + 1.5 * risk, abs=0.02)      # أعلى 2.5R - فجوة 1R
+
+
+def test_gap_stop_rules():
+    assert L.gap_stop("buy", 100, 98, 101.9) is None                      # أقل من 1R
+    assert L.gap_stop("buy", 100, 98, 102.0) == pytest.approx(100.04)       # 1R: يؤمَّن الدخول
+    assert L.gap_stop("buy", 100, 98, 103.9) == pytest.approx(100.04)       # بين 1R و2R يبقى
+    assert L.gap_stop("buy", 100, 98, 104.0) == pytest.approx(102.0)        # 2R: يلاحق بفارق 1R
+    assert L.gap_stop("buy", 100, 98, 110.0) == pytest.approx(108.0)
+    assert L.gap_stop("sell", 100, 102, 96.0) == pytest.approx(98.0)
+
+
+def test_armed_trade_is_not_closed_by_time_but_stalled_one_is(env):
+    ex, j, bot, clock, on = env
+    ex.rows["M5"] = _rows_cross_up()
+    bot.tick()
+    tk = ex.next
+    d = bot.sym["XAUUSDm"]
+    risk = abs(d["entry"] - d["sl0"])
+    ex.price = d["entry"] + 1.2 * risk                  # ربح 1.2R: يُؤمَّن الدخول
+    clock["t"] += 3
+    bot.tick()
+    assert d["stop"] >= d["entry"]
+    clock["t"] += 10 * 300                              # أطول من المدة بكثير
+    bot.tick()
+    assert ex.closed == []                              # المؤمَّنة تُترك للوقف

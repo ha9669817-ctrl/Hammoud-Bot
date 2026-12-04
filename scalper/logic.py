@@ -6,6 +6,7 @@ FRAME_SEC = {"M5": 300, "M15": 900, "H1": 3600}
 FAST, SLOW = 16, 26                          # SMA على الإغلاق، بلا إزاحة (من إعدادات المستخدم)
 ATR_N = 14
 LOSSES_TO_ESCALATE = 3
+ARM1_R, ARM2_R, GAP_R, BE_R = 1.0, 2.0, 1.0, 0.02   # وقف الفجوة: عند 1R يُؤمَّن الدخول، وعند 2R يلاحق بفارق 1R
 ACT_R = 0.5                                  # يبدأ الوقف المتحرك بعد ربح = نصف المخاطرة
 KEEP_FRAC = 0.5                              # ويؤمّن نصف أقصى ربح
 
@@ -92,6 +93,24 @@ def ladder_stop(side, entry, sl0, best, act=ACT_R, keep=KEEP_FRAC):
     if gain < act * risk:
         return None
     return entry + keep * gain if side == "buy" else entry - keep * gain
+
+
+def gap_stop(side, entry, sl0, best):
+    """وقف الفجوة: عند ربح 1R يُؤمَّن الدخول (+0.02R)، وعند 2R يلاحق السعر بفارق ثابت 1R حتى يتذبذب براحته."""
+    risk = abs(entry - sl0)
+    if risk <= 0:
+        return None
+    sign = 1 if side == "buy" else -1
+    gain = sign * (best - entry)
+    if gain >= ARM2_R * risk:
+        return best - sign * GAP_R * risk
+    if gain >= ARM1_R * risk:
+        return entry + sign * BE_R * risk
+    return None
+
+
+def trail_stop(mode, side, entry, sl0, best):
+    return gap_stop(side, entry, sl0, best) if mode == "gap" else ladder_stop(side, entry, sl0, best)
 
 
 def better_stop(side, old, new):

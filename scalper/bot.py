@@ -1,7 +1,8 @@
 """بوت السكالب: تقاطع SMA16/SMA26 على الإغلاق، فريم يتصعّد بعد 3 خسائر متتالية، لا دخول وقت الأخبار.
 
 لكل رمز: صفقة واحدة كحد أقصى. الوقف = 1.5×ATR والهدف ضعفه (ربح 2 مقابل خسارة 1) مع وقف متحرك بسُلّم R،
-HOLD_BARS=8 (الافتراضي، 40 دقيقة على 5 دقائق): إن لم يضرب الوقف أو الهدف تُغلق بسعر السوق بعد هذا العدد من شموع فريمها؛ 0 = بلا حد. حساب تجريبي فقط (يفرضه الوسيط في broker.py).
+وقف الفجوة: عند ربح 1R يُؤمَّن الدخول، وعند 2R يلاحق السعر بفارق 1R؛ الهدف بعيد (6R) احتياطاً.
+HOLD_BARS=12: الصفقة الراكدة (لم يُؤمَّن دخولها) تُغلق بسعر السوق بعد هذا العدد من شموع فريمها؛ 0 = بلا حد. حساب تجريبي فقط (يفرضه الوسيط في broker.py).
 """
 import time
 
@@ -31,9 +32,10 @@ def _closed_error(e):
 
 class Scalper:
     def __init__(self, executor, journal, symbols, is_enabled, news=None, now=time.time,
-                 risk_pct=25.0, rr=2.0, hold_bars=8, sl_atr=1.5):
+                 risk_pct=25.0, rr=6.0, hold_bars=12, sl_atr=1.5, trail_mode="gap"):
         self.ex, self.j, self.is_enabled, self.news, self.now = executor, journal, is_enabled, news, now
         self.risk_pct, self.rr, self.hold_bars, self.sl_atr = risk_pct, rr, hold_bars, sl_atr
+        self.trail_mode = trail_mode
         saved = journal.load_state().get("symbols", {})
         self.sym = {}
         for s in symbols:
@@ -182,7 +184,7 @@ class Scalper:
         if close is None:
             close = px
         # وقف متحرك
-        new = L.ladder_stop(d["side"], d["entry"], d["sl0"], d["best"])
+        new = L.trail_stop(self.trail_mode, d["side"], d["entry"], d["sl0"], d["best"])
         if new is not None:
             new = round(new, self.ex.price_digits(s))        # نقارن بالقيمة المقرّبة حتى لا نعدّل بنفس الرقم مراراً
         if new is not None and L.better_stop(d["side"], d["stop"], new):
@@ -197,7 +199,9 @@ class Scalper:
                         self.j.event("error", where="trail", ticket=d["ticket"], error=str(e)[:160])
         # لا تطول الصفقة
         limit = self.hold_bars * L.FRAME_SEC[d.get("tf_open", "M5")]
-        if self.hold_bars and t - d["open_ts"] >= limit and not d.get("closing"):
+        armed = (d["stop"] >= d["entry"]) if d["side"] == "buy" else (d["stop"] <= d["entry"])
+        # المدة تُغلق الصفقة الراكدة فقط؛ الصفقة التي أُمّن دخولها يديرها الوقف المتحرك دون حد زمني
+        if self.hold_bars and not armed and t - d["open_ts"] >= limit and not d.get("closing"):
             try:
                 self.ex.close_position(d["ticket"])
                 d["closing"] = True
