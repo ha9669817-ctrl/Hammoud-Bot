@@ -48,38 +48,39 @@ def cross_signal(closes, i=None):
     return None
 
 
-BB_N, BB_K, BB_SQ, BB_AVG_N = 20, 2.0, 0.7, 100       # Bollinger(20, 2.0) على الإغلاق (من إعدادات المستخدم)
-BB_MIN_BARS = BB_N + BB_AVG_N
+ADX_N, ADX_MIN, ADX_MIN_BARS = 14, 20.0, 60            # ADX/DI (14) بطريقة Wilder؛ الاتجاه قوي عند ADX >= 20
 
 
-def bb_allows(side, closes):
-    """فلتر بولينجر لإشارة التقاطع عند آخر شمعة مكتملة. يعيد (مسموح, سبب_المنع).
-    1) الإغلاق داعم للاتجاه: شراء فوق الخط الأوسط وبيع تحته.
-    2) لا مطاردة: لا شراء إن أُغلق فوق الحد العلوي (ذروة اندفاع)، ولا بيع إن أُغلق تحت السفلي.
-    3) لا نطاق ميت: عرض النطاق أقل من 70% من متوسط آخر 100 شمعة = ضغط بلا اختراق."""
-    if len(closes) < BB_MIN_BARS:
-        return False, "شموع غير كافية لبولينجر"
-    mids, bws = [], []
-    for j in range(len(closes) - BB_AVG_N, len(closes)):
-        w = closes[j - BB_N + 1: j + 1]
-        m = sum(w) / BB_N
-        sd = (sum((x - m) ** 2 for x in w) / BB_N) ** 0.5
-        mids.append((m, m + BB_K * sd, m - BB_K * sd))
-        bws.append(2 * BB_K * sd / m if m else 0.0)
-    m, up, lo = mids[-1]
-    c = closes[-1]
-    if bws[-1] <= BB_SQ * (sum(bws) / len(bws)):
-        return False, "بولينجر: النطاق مضغوط بلا اختراق"
-    if side == "buy":
-        if c <= m:
-            return False, "بولينجر: الإغلاق تحت الخط الأوسط (لا يدعم الشراء)"
-        if c > up:
-            return False, "بولينجر: السعر فوق الحد العلوي (ذروة اندفاع)"
-    else:
-        if c >= m:
-            return False, "بولينجر: الإغلاق فوق الخط الأوسط (لا يدعم البيع)"
-        if c < lo:
-            return False, "بولينجر: السعر تحت الحد السفلي (هبوط ممتد)"
+def adx_values(highs, lows, closes, n=ADX_N):
+    """يعيد (+DI, -DI, ADX) عند آخر شمعة، بتمهيد Wilder (alpha = 1/n) كما في المؤشر القياسي."""
+    a = 1.0 / n
+    p = m = tr_s = adx = None
+    for i in range(1, len(closes)):
+        up, dn = highs[i] - highs[i - 1], lows[i - 1] - lows[i]
+        pdm = up if (up > dn and up > 0) else 0.0
+        mdm = dn if (dn > up and dn > 0) else 0.0
+        tr = max(highs[i] - lows[i], abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1]))
+        if tr_s is None:
+            p, m, tr_s = pdm, mdm, tr
+        else:
+            p, m, tr_s = p + a * (pdm - p), m + a * (mdm - m), tr_s + a * (tr - tr_s)
+        pdi = 100 * p / tr_s if tr_s else 0.0
+        mdi = 100 * m / tr_s if tr_s else 0.0
+        dx = 100 * abs(pdi - mdi) / ((pdi + mdi) or 1.0)
+        adx = dx if adx is None else adx + a * (dx - adx)
+    return pdi, mdi, adx
+
+
+def adx_allows(side, highs, lows, closes):
+    """فلتر ADX لإشارة التقاطع عند آخر شمعة مكتملة: (1) ADX >= 20 أي اتجاه قائم لا سوق عرضي،
+    (2) اتجاه DI يوافق الإشارة (+DI > -DI للشراء، والعكس للبيع). يعيد (مسموح, سبب_المنع)."""
+    if len(closes) < ADX_MIN_BARS:
+        return False, "شموع غير كافية لـ ADX"
+    pdi, mdi, adx = adx_values(highs, lows, closes)
+    if adx < ADX_MIN:
+        return False, f"ADX {adx:.0f} أقل من {ADX_MIN:.0f}: سوق عرضي بلا اتجاه"
+    if (side == "buy" and pdi <= mdi) or (side == "sell" and mdi <= pdi):
+        return False, f"ADX: اتجاه DI عكس الإشارة (+DI {pdi:.0f} / -DI {mdi:.0f})"
     return True, None
 
 

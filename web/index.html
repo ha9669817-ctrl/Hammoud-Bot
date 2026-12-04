@@ -33,7 +33,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;b
 </head>
 <body>
 <div class="top"><h1>سكالب التقاطع <span class="mut" id="ver"></span></h1><div class="mut">حساب تجريبي فقط · HAMAD</div></div>
-<div class="mut">تقاطع SMA 16 / 26 على الإغلاق ← فلتر بولينجر (20، 2.0) ← دخول فوري ← وقف 1.5×ATR ← عند ربح 1R يُؤمَّن الدخول وعند 2R يلاحق السعر بفارق 1R ← بعد 3 خسائر يرتفع الفريم (5د ← 15د ← ساعة) ← لا دخول وقت الأخبار.</div>
+<div class="mut">تقاطع SMA 16 / 26 على الإغلاق ← فلتر ADX (14) ← دخول فوري ← وقف 1.5×ATR ← عند ربح 1R يُؤمَّن الدخول وعند 2R يلاحق السعر بفارق 1R ← بعد 3 خسائر يرتفع الفريم (5د ← 15د ← ساعة) ← لا دخول وقت الأخبار.</div>
 
 <div class="card">
   <div class="grid">
@@ -110,7 +110,7 @@ async function load(){
   $("noTrades").style.display=(s.trades||[]).length?"none":"block";
   $("events").innerHTML=(s.events||[]).slice(0,40).map(e=>`<div class="ev"><span><b>${esc(AR[e.event]||e.event)}</b> ${esc(evText(e).replace(AR[e.event]||e.event,""))}</span><span class="mut">${esc((e.at||"").slice(11,19))}</span></div>`).join("")||'<div class="mut">—</div>';
   const c=s.settings;
-  $("cfg").textContent=c?`مخاطرة ${c.risk_pct}% من الرصيد لكل صفقة · وقف ${c.sl_atr}×ATR · وقف ${c.trail==='gap'?'الفجوة (1R تأمين، 2R ملاحقة بفارق 1R)':'نسبة من الربح'} · هدف احتياطي ${c.rr}R · بولينجر ${c.bb?'مفعّل':'معطّل'} · ${c.hold_bars?('الصفقة الراكدة تُغلق بعد '+c.hold_bars+' شموع'):'بلا حد زمني'} · الفريمات ${c.frames} · SMA ${c.fast}/${c.slow}`:"—";
+  $("cfg").textContent=c?`مخاطرة ${c.risk_pct}% من الرصيد لكل صفقة · وقف ${c.sl_atr}×ATR · وقف ${c.trail==='gap'?'الفجوة (1R تأمين، 2R ملاحقة بفارق 1R)':'نسبة من الربح'} · هدف احتياطي ${c.rr}R · ADX ${c.adx?'مفعّل':'معطّل'} · ${c.hold_bars?('الصفقة الراكدة تُغلق بعد '+c.hold_bars+' شموع'):'بلا حد زمني'} · الفريمات ${c.frames} · SMA ${c.fast}/${c.slow}`:"—";
   const p=s.persist||{};$("pers").textContent="الحفظ في GitHub: "+(p.enabled?("يعمل"+(p.last_sync?(" · آخر حفظ "+p.last_sync):"")):("معطّل"+(p.error?(" — "+p.error):"")));
 }
 load();setInterval(load,4000);
