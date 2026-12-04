@@ -48,6 +48,41 @@ def cross_signal(closes, i=None):
     return None
 
 
+BB_N, BB_K, BB_SQ, BB_AVG_N = 20, 2.0, 0.7, 100       # Bollinger(20, 2.0) على الإغلاق (من إعدادات المستخدم)
+BB_MIN_BARS = BB_N + BB_AVG_N
+
+
+def bb_allows(side, closes):
+    """فلتر بولينجر لإشارة التقاطع عند آخر شمعة مكتملة. يعيد (مسموح, سبب_المنع).
+    1) الإغلاق داعم للاتجاه: شراء فوق الخط الأوسط وبيع تحته.
+    2) لا مطاردة: لا شراء إن أُغلق فوق الحد العلوي (ذروة اندفاع)، ولا بيع إن أُغلق تحت السفلي.
+    3) لا نطاق ميت: عرض النطاق أقل من 70% من متوسط آخر 100 شمعة = ضغط بلا اختراق."""
+    if len(closes) < BB_MIN_BARS:
+        return False, "شموع غير كافية لبولينجر"
+    mids, bws = [], []
+    for j in range(len(closes) - BB_AVG_N, len(closes)):
+        w = closes[j - BB_N + 1: j + 1]
+        m = sum(w) / BB_N
+        sd = (sum((x - m) ** 2 for x in w) / BB_N) ** 0.5
+        mids.append((m, m + BB_K * sd, m - BB_K * sd))
+        bws.append(2 * BB_K * sd / m if m else 0.0)
+    m, up, lo = mids[-1]
+    c = closes[-1]
+    if bws[-1] <= BB_SQ * (sum(bws) / len(bws)):
+        return False, "بولينجر: النطاق مضغوط بلا اختراق"
+    if side == "buy":
+        if c <= m:
+            return False, "بولينجر: الإغلاق تحت الخط الأوسط (لا يدعم الشراء)"
+        if c > up:
+            return False, "بولينجر: السعر فوق الحد العلوي (ذروة اندفاع)"
+    else:
+        if c >= m:
+            return False, "بولينجر: الإغلاق فوق الخط الأوسط (لا يدعم البيع)"
+        if c < lo:
+            return False, "بولينجر: السعر تحت الحد السفلي (هبوط ممتد)"
+    return True, None
+
+
 def risk_per_lot(spec, dist):
     tick_size = spec.get("tick_size") or spec.get("tickSize")
     tick_value = spec.get("tick_value_account") or spec.get("tickValueAccount")

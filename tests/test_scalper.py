@@ -155,7 +155,7 @@ def env(tmp_path):
     j = Journal(tmp_path)
     clock = {"t": 1_700_100_000.0}
     on = {"v": True}
-    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3, rr=2.0)
+    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3, rr=2.0, bb_filter=False)
     return ex, j, bot, clock, on
 
 
@@ -285,7 +285,7 @@ def test_no_money_is_skipped_with_clear_reason_not_error(env):
 def test_default_time_exit_is_12_bars_for_stalled_trades(tmp_path):
     ex = FakeEx()
     clock = {"t": 1_700_100_000.0}
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"])      # الافتراضي 12 شمعة
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"], bb_filter=False)      # الافتراضي 12 شمعة
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert len(ex.placed) == 1
@@ -388,7 +388,42 @@ def test_armed_trade_is_not_closed_by_time_but_stalled_one_is(env):
 
 def test_disabled_symbol_does_not_enter(tmp_path):
     ex = FakeEx()
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, sym_on=lambda s: False, now=lambda: 1_700_100_000.0)
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, sym_on=lambda s: False, now=lambda: 1_700_100_000.0, bb_filter=False)
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert ex.placed == [] and "معطّل" in bot.sym["XAUUSDm"]["decision"] and bot.view()["XAUUSDm"]["enabled"] is False
+
+
+def _wave(n=130, amp=3.0, base=100.0):
+    import math
+    return [base + amp * math.sin(i * 2 * math.pi / 20) for i in range(n)]
+
+
+def test_bollinger_extended_blocks_chasing_but_normal_passes():
+    c = _wave() + [108.0]                                 # قفزة فوق الحد العلوي
+    ok, why = L.bb_allows("buy", c)
+    assert not ok and "ذروة" in why
+    c2 = _wave()
+    c2[-1] = 101.0                                        # فوق الخط الأوسط وداخل النطاق
+    assert L.bb_allows("buy", c2)[0] is True
+    ok, why = L.bb_allows("sell", c2)
+    assert not ok and "لا يدعم البيع" in why              # إغلاق فوق الأوسط لا يدعم البيع
+    c3 = _wave()
+    c3[-1] = 89.0
+    ok, why = L.bb_allows("sell", c3)
+    assert not ok and "ممتد" in why                       # بيع متأخر بعد هبوط سريع تحت الحد السفلي
+
+
+def test_bollinger_blocks_dead_squeeze_and_short_history():
+    c = _wave(100) + [100.0] * 40                         # تذبذب ثم سكون ميت
+    ok, why = L.bb_allows("buy", c[:-1] + [100.2])
+    assert not ok and "مضغوط" in why
+    assert L.bb_allows("buy", [100.0] * 50)[0] is False
+
+
+def test_bot_skips_entry_when_bollinger_blocks(tmp_path):
+    ex = FakeEx()
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: 1_700_100_000.0)    # الفلتر مفعّل افتراضياً
+    ex.rows["M5"] = _rows_cross_up(n=150)                 # قفزة حادة بعد سكون: مطاردة/ضغط
+    bot.tick()
+    assert ex.placed == [] and "بولينجر" in bot.sym["XAUUSDm"]["decision"]
