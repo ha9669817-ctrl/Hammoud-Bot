@@ -121,3 +121,15 @@ def test_ensure_started_restarts_after_fork(monkeypatch):
     A.ensure_started()
     A.SB["boot_thread"].join(2)
     assert started == [1] and A.SB["pid"] == __import__("os").getpid() and A.SB["stage"] == "لم يبدأ"
+
+
+def test_symbol_toggle_requires_password_and_known_symbol(client, monkeypatch):
+    import app as appmod
+    r = client.post("/api/bot/symbol", json={"symbol": "XAUUSDm", "on": False})
+    assert r.status_code == 401
+    monkeypatch.setenv("ADMIN_PASSWORD", "pw")
+    r = client.post("/api/bot/symbol", json={"symbol": "XAUUSDm", "on": False}, headers={"X-Admin-Password": "pw"})
+    assert r.status_code == 400                      # البوت لم يبدأ في الاختبار
+    assert appmod.sym_on("XAUUSDm") is True and appmod.sym_on("EURUSDm") is False   # اليورو معطّل افتراضياً
+    appmod.store.meta_set("scalper_syms", {"EURUSDm": True, "XAUUSDm": False})
+    assert appmod.sym_on("EURUSDm") is True and appmod.sym_on("XAUUSDm") is False

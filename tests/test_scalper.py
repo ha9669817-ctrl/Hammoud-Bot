@@ -384,3 +384,11 @@ def test_armed_trade_is_not_closed_by_time_but_stalled_one_is(env):
     clock["t"] += 10 * 300                              # أطول من المدة بكثير
     bot.tick()
     assert ex.closed == []                              # المؤمَّنة تُترك للوقف
+
+
+def test_disabled_symbol_does_not_enter(tmp_path):
+    ex = FakeEx()
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, sym_on=lambda s: False, now=lambda: 1_700_100_000.0)
+    ex.rows["M5"] = _rows_cross_up()
+    bot.tick()
+    assert ex.placed == [] and "معطّل" in bot.sym["XAUUSDm"]["decision"] and bot.view()["XAUUSDm"]["enabled"] is False

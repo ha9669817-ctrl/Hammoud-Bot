@@ -101,7 +101,7 @@ async function load(){
   $("syms").innerHTML=Object.entries(s.symbols||{}).map(([k,v])=>{
     const pips=[0,1,2].map(i=>`<span class="pip${i<v.losses_in_row?" f":""}"></span>`).join("");
     const o=v.open?`<div class="mut">صفقة ${v.open.side==="buy"?"شراء":"بيع"} @${v.open.entry} · وقف ${v.open.stop} · هدف ${v.open.tp} · لوت ${v.open.lots}</div>`:"";
-    return `<div class="sym"><div class="h"><b>${esc(k)}</b><span class="tag">${v.tf}</span></div>
+    return `<div class="sym" style="${v.enabled?'':'opacity:.55'}"><div class="h"><b>${esc(k)}</b><span><span class="tag">${v.tf}</span> <button class="sec" style="padding:2px 10px;font-size:12px" onclick="post('/api/bot/symbol',{symbol:'${esc(k)}',on:${v.enabled?'false':'true'}})">${v.enabled?'تعطيل':'تشغيل'}</button></span></div>
       <div class="pips" title="خسائر متتالية">${pips}</div>${o}
       <div class="mut">${esc(v.decision)}</div>
       <div class="mut">ربح ${v.wins} · خسارة ${v.losses} · صافي ${Number(v.pnl).toFixed(2)}$</div>

@@ -36,6 +36,15 @@ def is_on() -> bool:
     return bool(store.meta_get("scalper_on", False))
 
 
+DEFAULT_OFF = {"EURUSDm"}      # معطّل افتراضياً (أضعف رموز الاختبار)؛ يُشغَّل من الصفحة
+
+
+def sym_on(symbol: str) -> bool:
+    """تشغيل/تعطيل رمز بعينه من الصفحة. الحالة تُحفظ في meta وتُستعاد من GitHub."""
+    saved = store.meta_get("scalper_syms", None) or {}
+    return bool(saved.get(symbol, symbol not in DEFAULT_OFF))
+
+
 def _env_float(name, default):
     try:
         return float(os.getenv(name, "") or default)
@@ -105,7 +114,7 @@ def boot():
             news = NewsFilter(before_min=_env_float("NEWS_BEFORE_MIN", 30), after_min=_env_float("NEWS_AFTER_MIN", 30),
                               currencies=[c for c in (os.getenv("NEWS_CURRENCIES") or "USD,EUR").replace(";", ",").split(",") if c.strip()],
                               cache_file=DATA_DIR / "signalbot" / "news_cache.json")
-            bot = Scalper(executor, Journal(DATA_DIR / "signalbot"), symbols, is_on, news=news,
+            bot = Scalper(executor, Journal(DATA_DIR / "signalbot"), symbols, is_on, news=news, sym_on=sym_on,
                           risk_pct=_env_float("RISK_PCT", 25), rr=_env_float("TP_R", 6.0),
                           hold_bars=int(_env_float("HOLD_BARS", 12)), sl_atr=_env_float("SL_ATR", 1.5),
                           trail_mode=(os.getenv("TRAIL_MODE") or "gap").lower())
@@ -213,6 +222,21 @@ def toggle():
     if on:
         boot()
     return jsonify({"ok": True, "on": on, "boot_error": SB["error"]})
+
+
+@app.post("/api/bot/symbol")
+def set_symbol():
+    if not _authorized():
+        return _deny()
+    body = request.get_json(silent=True) or {}
+    symbol = str(body.get("symbol") or "")
+    bot = SB["bot"]
+    if bot is None or symbol not in bot.sym:
+        return jsonify({"error": "رمز غير معروف أو البوت لم يبدأ"}), 400
+    saved = dict(store.meta_get("scalper_syms", None) or {})
+    saved[symbol] = bool(body.get("on"))
+    store.meta_set("scalper_syms", saved)
+    return jsonify({"ok": True, "symbol": symbol, "on": saved[symbol]})
 
 
 @app.post("/api/bot/reset-frames")

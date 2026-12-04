@@ -31,11 +31,12 @@ def _closed_error(e):
 
 
 class Scalper:
-    def __init__(self, executor, journal, symbols, is_enabled, news=None, now=time.time,
+    def __init__(self, executor, journal, symbols, is_enabled, news=None, now=time.time, sym_on=None,
                  risk_pct=25.0, rr=6.0, hold_bars=12, sl_atr=1.5, trail_mode="gap"):
         self.ex, self.j, self.is_enabled, self.news, self.now = executor, journal, is_enabled, news, now
         self.risk_pct, self.rr, self.hold_bars, self.sl_atr = risk_pct, rr, hold_bars, sl_atr
         self.trail_mode = trail_mode
+        self.sym_on = sym_on or (lambda s: True)
         saved = journal.load_state().get("symbols", {})
         self.sym = {}
         for s in symbols:
@@ -89,6 +90,9 @@ class Scalper:
             return self._manage(s, d, t)
         if not self.is_enabled():
             d["decision"] = "متوقف"
+            return
+        if not self.sym_on(s):
+            d["decision"] = "الرمز معطّل (تُدار صفقته المفتوحة فقط)"
             return
         if t - d["_last"] < TICK_CHECK_S:
             return
@@ -259,7 +263,7 @@ class Scalper:
     def view(self):
         out = {}
         for s, d in self.sym.items():
-            out[s] = {"tf": L.FRAMES[d["tf"]], "losses_in_row": d["losses"], "decision": d["decision"], "error": d.get("error"),
+            out[s] = {"enabled": bool(self.sym_on(s)), "tf": L.FRAMES[d["tf"]], "losses_in_row": d["losses"], "decision": d["decision"], "error": d.get("error"),
                       "entries": d["entries"], "wins": d["wins"], "losses": d["losses_total"], "pnl": d["pnl"],
                       "open": None if d["ticket"] is None else {"ticket": d["ticket"], "side": d.get("side"), "entry": d.get("entry"),
                                                               "stop": d.get("stop"), "tp": d.get("tp"), "lots": d.get("lots"),
