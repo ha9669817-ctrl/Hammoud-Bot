@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent
 DB_PATH = os.getenv("DB_PATH", str(ROOT / "data" / "bot.db"))
 DATA_DIR = Path(DB_PATH).resolve().parent
 HIST_DIR = DATA_DIR / "history"
-DEFAULT_SYMBOLS = "XAUUSDm,BTCUSDm,US30m,EURUSDm"
+DEFAULT_SYMBOLS = "XAUUSDm,BTCUSDm,US30m"
 TICK_S, ERROR_WAIT_S = 2, 10
 NEW_EVENTS = {"entry", "skip", "trail", "time_exit", "result", "estimate"}
 NEW_ERR = {"scalper", "trail", "close", "closed_profit"}
@@ -112,13 +112,13 @@ def boot():
             SB["stage"] = "إنشاء البوت"
             symbols = [x.strip() for x in (os.getenv("SCALPER_SYMBOLS") or DEFAULT_SYMBOLS).replace(";", ",").split(",") if x.strip()]
             news = NewsFilter(before_min=_env_float("NEWS_BEFORE_MIN", 30), after_min=_env_float("NEWS_AFTER_MIN", 30),
-                              currencies=[c for c in (os.getenv("NEWS_CURRENCIES") or "USD,EUR").replace(";", ",").split(",") if c.strip()],
+                              currencies=[c for c in (os.getenv("NEWS_CURRENCIES") or "USD").replace(";", ",").split(",") if c.strip()],
                               cache_file=DATA_DIR / "signalbot" / "news_cache.json")
             bot = Scalper(executor, Journal(DATA_DIR / "signalbot"), symbols, is_on, news=news, sym_on=sym_on,
                           risk_pct=_env_float("RISK_PCT", 25), rr=_env_float("TP_R", 6.0),
                           hold_bars=int(_env_float("HOLD_BARS", 12)), sl_atr=_env_float("SL_ATR", 1.5),
                           trail_mode=(os.getenv("TRAIL_MODE") or "gap").lower(),
-                          macd_filter=(os.getenv("MACD_FILTER", "1") != "0"))
+                          early_entry=(os.getenv("EARLY_ENTRY", "1") != "0"))
             threading.Thread(target=_loop, args=(bot,), daemon=True).start()
             SB.update(bot=bot, error=None, stage="تعمل")
             _log("اكتمل التشغيل")
@@ -201,7 +201,7 @@ def state():
         "news": bot.state.get("news") if bot else None,
         "symbols": bot.view() if bot else {},
         "bot_error": bot.state.get("error") if bot else None,
-        "settings": ({"risk_pct": bot.risk_pct, "rr": bot.rr, "trail": bot.trail_mode, "macd": bot.macd_filter, "hold_bars": bot.hold_bars, "sl_atr": bot.sl_atr,
+        "settings": ({"risk_pct": bot.risk_pct, "rr": bot.rr, "trail": bot.trail_mode, "early": bot.early_entry, "hold_bars": bot.hold_bars, "sl_atr": bot.sl_atr,
                       "frames": "M5 → M15 → H1", "fast": 16, "slow": 26} if bot else None),
         "persist": SB["persist"].state if SB["persist"] else {"enabled": False, "error": "لم يبدأ"},
         "version": (os.getenv("RENDER_GIT_COMMIT") or "")[:7] or "محلي",

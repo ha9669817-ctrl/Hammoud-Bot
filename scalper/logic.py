@@ -48,41 +48,6 @@ def cross_signal(closes, i=None):
     return None
 
 
-MACD_FAST, MACD_SLOW, MACD_SIG = 8, 21, 5               # MACD (8, 21, 5) على الإغلاق، الإشارة SMA
-MACD_MIN_BARS = 60
-
-
-def ema_series(values, n):
-    a = 2.0 / (n + 1)
-    out, e = [], None
-    for v in values:
-        e = v if e is None else e + a * (v - e)
-        out.append(e)
-    return out
-
-
-def macd_hist(closes):
-    """هيستوجرام MACD (8,21,5) عند آخر شمعة وما قبلها: (hist, hist_prev). الإشارة = SMA(5) لخط MACD."""
-    f, sl = ema_series(closes, MACD_FAST), ema_series(closes, MACD_SLOW)
-    line = [x - y for x, y in zip(f, sl)]
-    sig = sma(line, MACD_SIG)[-1]
-    sig_prev = sma(line[:-1], MACD_SIG)[-1]
-    return line[-1] - sig, line[-2] - sig_prev
-
-
-def macd_allows(side, closes):
-    """فلتر MACD لإشارة التقاطع: للشراء الهيستوجرام > 0 وأكبر من الشمعة السابقة، وللبيع < 0 وأقل منها.
-    يعيد (مسموح, سبب_المنع)."""
-    if len(closes) < MACD_MIN_BARS:
-        return False, "شموع غير كافية لـ MACD"
-    h, hp = macd_hist(closes)
-    if side == "buy" and not (h > 0 and h > hp):
-        return False, f"MACD لا يدعم الشراء (هيستوجرام {h:.3g} مقابل السابق {hp:.3g})"
-    if side == "sell" and not (h < 0 and h < hp):
-        return False, f"MACD لا يدعم البيع (هيستوجرام {h:.3g} مقابل السابق {hp:.3g})"
-    return True, None
-
-
 def risk_per_lot(spec, dist):
     tick_size = spec.get("tick_size") or spec.get("tickSize")
     tick_value = spec.get("tick_value_account") or spec.get("tickValueAccount")

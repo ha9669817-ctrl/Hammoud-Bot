@@ -155,7 +155,7 @@ def env(tmp_path):
     j = Journal(tmp_path)
     clock = {"t": 1_700_100_000.0}
     on = {"v": True}
-    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3, rr=2.0, macd_filter=False)
+    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3, rr=2.0, early_entry=False)
     return ex, j, bot, clock, on
 
 
@@ -285,7 +285,7 @@ def test_no_money_is_skipped_with_clear_reason_not_error(env):
 def test_default_time_exit_is_12_bars_for_stalled_trades(tmp_path):
     ex = FakeEx()
     clock = {"t": 1_700_100_000.0}
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"], macd_filter=False)      # الافتراضي 12 شمعة
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"], early_entry=False)      # الافتراضي 12 شمعة
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert len(ex.placed) == 1
@@ -388,39 +388,17 @@ def test_armed_trade_is_not_closed_by_time_but_stalled_one_is(env):
 
 def test_disabled_symbol_does_not_enter(tmp_path):
     ex = FakeEx()
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, sym_on=lambda s: False, now=lambda: 1_700_100_000.0, macd_filter=False)
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, sym_on=lambda s: False, now=lambda: 1_700_100_000.0, early_entry=False)
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert ex.placed == [] and "معطّل" in bot.sym["XAUUSDm"]["decision"] and bot.view()["XAUUSDm"]["enabled"] is False
 
 
-def _accel(n=80, up=True):
-    c = [100.0] * 50
-    for i in range(n - 50):
-        c.append(c[-1] + (0.02 * i if up else -0.02 * i))     # تسارع تدريجي
-    return c
-
-
-def test_macd_allows_accelerating_move_for_matching_side_only():
-    up = _accel(up=True)
-    assert L.macd_allows("buy", up)[0] is True
-    assert L.macd_allows("sell", up)[0] is False
-    dn = _accel(up=False)
-    assert L.macd_allows("sell", dn)[0] is True
-    assert L.macd_allows("buy", dn)[0] is False
-
-
-def test_macd_blocks_when_momentum_fading_and_short_history():
-    c = _accel(up=True) + [_accel(up=True)[-1] - 0.05 * k for k in range(1, 6)]   # الزخم ينعكس
-    ok, why = L.macd_allows("buy", c)
-    assert not ok and "MACD" in why
-    assert L.macd_allows("buy", c[:20])[0] is False
-
-
-def test_bot_skips_entry_when_macd_blocks(tmp_path, monkeypatch):
-    monkeypatch.setattr(L, "macd_allows", lambda side, closes: (False, "MACD لا يدعم الشراء"))
+def test_early_entry_enters_on_forming_bar_once(tmp_path):
     ex = FakeEx()
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: 1_700_100_000.0)    # الفلتر مفعّل افتراضياً
-    ex.rows["M5"] = _rows_cross_up(n=150)                 # قفزة واحدة بعد سكون: الزخم لا يدعم
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: 1_700_100_000.0)      # الدخول المبكر افتراضي
+    rows = _rows_cross_up(n=60)
+    ex.rows["M5"] = rows[:-2] + [rows[-2][:1] + (100.0, 100.5, 99.5, 100.0)] + [rows[-1]]     # التقاطع يقع على الشمعة الأخيرة الجارية
+    ex.rows["M5"][-1] = (rows[-1][0], 100.0, 110.5, 99.5, 110.0)
     bot.tick()
-    assert ex.placed == [] and "MACD" in bot.sym["XAUUSDm"]["decision"]
+    assert len(ex.placed) == 1 and ex.placed[0][1] == "buy"
