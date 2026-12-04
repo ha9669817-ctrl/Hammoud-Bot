@@ -83,22 +83,34 @@ def stop_and_target(side, price, dist, rr):
     return price - sign * dist, price + sign * rr * dist
 
 
-SW_BARS, SW_BUF, SW_MIN, SW_MAX = 12, 0.25, 0.8, 3.0   # وقف خلف آخر 12 شمعة + 0.25 ATR، ضمن 0.8..3 ATR
+SW_BARS, SW_BUF, SW_MIN, SW_MAX, SW_FALLBACK = 12, 0.25, 0.8, 3.0, 2.0   # وقف خلف آخر 12 شمعة + 0.25 ATR، ضمن 0.8..3 ATR
 TP_LOOKBACK, TP_MIN_R, TP_FALLBACK_R = 60, 1.5, 3.0     # هدف: أقرب قمة/قاع (بروز) يعطي >= 1.5R، وإلا 3R
 
 
 def structure_levels(side, price, highs, lows, a, rr_cap=6.0):
     """وقف وهدف من هيكل السوق: الوقف خلف آخر قاع (شراء) / قمة (بيع) من آخر 12 شمعة بمسافة أمان،
     والهدف عند أقرب قمة/قاع سابق (بروز بشمعتين من كل جانب) يعطي >= 1.5R وبحد أقصى rr_cap.
-    يعيد (sl, tp, tp_r, سبب_تخطي)."""
+    يعيد (sl, tp, tp_r, None): لا يتخطى الصفقة أبداً، إن كان الهيكل بعيداً يختار أقرب بروز مناسب أو وقف 2×ATR."""
     sign = 1 if side == "buy" else -1
     ext = min(lows[-SW_BARS:]) if sign == 1 else max(highs[-SW_BARS:])
     sl = ext - sign * SW_BUF * a
     dist = sign * (price - sl)
+    if dist > SW_MAX * a:
+        # آخر قاع/قمة بعيد: نبحث عن أقرب بروز (قاع/قمة محلي) يعطي وقفاً ضمن الحد، وإلا وقف احتياطي 2×ATR
+        series = lows if sign == 1 else highs
+        found = None
+        for k in range(len(series) - 3, max(1, len(series) - 41), -1):
+            v = series[k]
+            piv = all(v < series[k + d] and v < series[k - d] for d in (1, 2)) if sign == 1 else all(v > series[k + d] and v > series[k - d] for d in (1, 2))
+            cand = v - sign * SW_BUF * a
+            cd = sign * (price - cand)
+            if piv and SW_MIN * a <= cd <= SW_MAX * a:
+                found = cand
+                break
+        sl = found if found is not None else price - sign * SW_FALLBACK * a
+        dist = sign * (price - sl)
     if dist < SW_MIN * a:
         sl, dist = price - sign * SW_MIN * a, SW_MIN * a
-    if dist > SW_MAX * a:
-        return None, None, None, f"وقف الهيكل بعيد ({dist / a:.1f}×ATR أكثر من {SW_MAX:g}×ATR)"
     series, lo = (highs, max(2, len(highs) - TP_LOOKBACK)) if sign == 1 else (lows, max(2, len(lows) - TP_LOOKBACK))
     cands = []
     for k in range(lo, len(series) - 2):

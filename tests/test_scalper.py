@@ -414,13 +414,17 @@ def test_structure_levels_buy_stop_below_swing_low_and_target_at_swing_high():
     assert abs(tp - 110.0) < 1e-9 and r > 1.5
 
 
-def test_structure_levels_skips_when_stop_too_far_and_widens_when_too_close():
+def test_structure_levels_never_skips_far_stop_uses_nearer_pivot_or_atr_fallback():
     n = 40
-    highs = [100.0] * n; lows = [99.0] * n; lows[-3] = 80.0
-    assert L.structure_levels("buy", 100.0, highs, lows, 2.0)[3] is not None          # بعيد جداً
-    lows2 = [99.9] * n
-    sl, tp, r, why = L.structure_levels("buy", 100.0, highs, lows2, 2.0)
-    assert why is None and abs((100.0 - sl) - 0.8 * 2.0) < 1e-9 and r == L.TP_FALLBACK_R
+    highs = [100.0] * n; lows = [99.0] * n; lows[-3] = 80.0            # آخر قاع بعيد جداً، بلا بروز مناسب
+    sl, tp, r, why = L.structure_levels("buy", 100.0, highs, lows, 2.0)
+    assert why is None and abs((100.0 - sl) - L.SW_FALLBACK * 2.0) < 1e-9
+    lows2 = list(lows); lows2[-20] = 96.0; lows2[-19] = lows2[-21] = 98.0    # بروز أقرب وضمن الحد
+    sl2, _, _, why2 = L.structure_levels("buy", 100.0, highs, lows2, 2.0)
+    assert why2 is None and abs(sl2 - (96.0 - 0.25 * 2.0)) < 1e-9
+    lows3 = [99.9] * n
+    sl3, tp3, r3, _ = L.structure_levels("buy", 100.0, highs, lows3, 2.0)
+    assert abs((100.0 - sl3) - 0.8 * 2.0) < 1e-9 and r3 == L.TP_FALLBACK_R
 
 
 def test_gap_stop_arms_earlier_with_smaller_arm1():
