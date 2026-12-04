@@ -133,3 +133,12 @@ def test_symbol_toggle_requires_password_and_known_symbol(client, monkeypatch):
     assert appmod.sym_on("XAUUSDm") is True and appmod.sym_on("EURUSDm") is False   # اليورو معطّل افتراضياً
     appmod.store.meta_set("scalper_syms", {"EURUSDm": True, "XAUUSDm": False})
     assert appmod.sym_on("EURUSDm") is True and appmod.sym_on("XAUUSDm") is False
+
+
+def test_frame_endpoint_validates_and_saves(client):
+    r = client.post("/api/bot/frame", json={"frame": "H4"}, headers=H)
+    assert r.status_code == 400
+    r = client.post("/api/bot/frame", json={"frame": "H1"}, headers=H)
+    assert r.status_code == 200 and r.get_json()["frame"] == "H1"
+    r = client.post("/api/bot/frame", json={"frame": "H1"})
+    assert r.status_code in (401, 403)

@@ -16,7 +16,7 @@ import requests
 
 API = "https://api.github.com"
 FILES = ["events.jsonl", "trades.jsonl", "lessons.md", "state.json"]
-META_KEYS = ["scalper_on", "scalper_syms", "signalbot_on", "ta_modify_variant", "ta_close_variant"]
+META_KEYS = ["scalper_on", "scalper_syms", "scalper_frame", "signalbot_on", "ta_modify_variant", "ta_close_variant"]
 SYNC_EVERY_S = 60
 MAX_LOCAL_BYTES = 2_000_000
 

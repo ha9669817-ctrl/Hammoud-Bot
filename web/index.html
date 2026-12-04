@@ -19,6 +19,7 @@ h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 10px;color:var(--mut);fo
 button{background:var(--acc);color:#fff;border:0;border-radius:9px;padding:9px 16px;font:inherit;cursor:pointer}
 button.off{background:var(--bad)}button.sec{background:transparent;color:var(--tx);border:1px solid var(--line)}
 button:disabled{opacity:.5}
+select{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:9px;font:inherit}
 input{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:9px;font:inherit;width:100%;max-width:240px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mut);margin-inline-end:6px}
 .dot.on{background:var(--ok)}.dot.bad{background:var(--bad)}
@@ -43,6 +44,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;b
   </div>
   <div class="row" style="margin-top:12px">
     <input id="pw" type="password" placeholder="كلمة مرور الإدارة">
+    <select id="frSel" title="الفريم"><option value="auto">فريم تلقائي (5د ويصعد بعد 3 خسائر)</option><option value="M5">5 دقائق ثابت</option><option value="M15">15 دقيقة ثابت</option><option value="H1">ساعة ثابت</option></select>
     <button id="bOn">تشغيل</button><button id="bOff" class="off">إيقاف</button><button id="bReset" class="sec">إعادة الفريمات لـ 5د</button>
   </div>
   <div class="mut" id="msg" style="margin-top:6px"></div>
@@ -75,6 +77,7 @@ async function post(path,body){
 }
 $("bOn").onclick=()=>post("/api/bot/toggle",{on:true});
 $("bOff").onclick=()=>post("/api/bot/toggle",{on:false});
+$("frSel").onchange=()=>post("/api/bot/frame",{frame:$("frSel").value});
 $("bReset").onclick=()=>post("/api/bot/reset-frames");
 function evText(e){
   const a=AR[e.event]||e.event, s=e.symbol?(" "+e.symbol):"";
@@ -110,6 +113,7 @@ async function load(){
   $("noTrades").style.display=(s.trades||[]).length?"none":"block";
   $("events").innerHTML=(s.events||[]).slice(0,40).map(e=>`<div class="ev"><span><b>${esc(AR[e.event]||e.event)}</b> ${esc(evText(e).replace(AR[e.event]||e.event,""))}</span><span class="mut">${esc((e.at||"").slice(11,19))}</span></div>`).join("")||'<div class="mut">—</div>';
   const c=s.settings;
+  if(c&&document.activeElement!==$("frSel"))$("frSel").value=c.frame_mode||"auto";
   $("cfg").textContent=c?`مخاطرة ${c.risk_pct}% من الرصيد لكل صفقة · ${c.structure?'وقف وهدف من القمم والقيعان':('وقف '+c.sl_atr+'×ATR')} · وقف ${c.trail==='gap'?'الفجوة (1R تأمين، 2R ملاحقة بفارق 1R)':'نسبة من الربح'} · سقف الهدف ${c.rr}R · دخول ${c.early?'مبكر (قبل إغلاق الشمعة)':'عند إغلاق الشمعة'} · ${c.hold_bars?('الصفقة الراكدة تُغلق بعد '+c.hold_bars+' شموع'):'بلا حد زمني'} · الفريمات ${c.frames} · SMA ${c.fast}/${c.slow}`:"—";
   const p=s.persist||{};$("pers").textContent="الحفظ في GitHub: "+(p.enabled?("يعمل"+(p.last_sync?(" · آخر حفظ "+p.last_sync):"")):("معطّل"+(p.error?(" — "+p.error):"")));
 }

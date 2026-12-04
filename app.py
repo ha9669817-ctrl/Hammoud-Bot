@@ -45,6 +45,12 @@ def sym_on(symbol: str) -> bool:
     return bool(saved.get(symbol, symbol not in DEFAULT_OFF))
 
 
+def frame_mode() -> str:
+    """الفريم: auto (يبدأ 5د ويصعد بعد 3 خسائر) أو M5/M15/H1 ثابت. يُحفظ في meta."""
+    v = store.meta_get("scalper_frame", "auto")
+    return v if v in ("auto", "M5", "M15", "H1") else "auto"
+
+
 def _env_float(name, default):
     try:
         return float(os.getenv(name, "") or default)
@@ -114,7 +120,7 @@ def boot():
             news = NewsFilter(before_min=_env_float("NEWS_BEFORE_MIN", 30), after_min=_env_float("NEWS_AFTER_MIN", 30),
                               currencies=[c for c in (os.getenv("NEWS_CURRENCIES") or "USD").replace(";", ",").split(",") if c.strip()],
                               cache_file=DATA_DIR / "signalbot" / "news_cache.json")
-            bot = Scalper(executor, Journal(DATA_DIR / "signalbot"), symbols, is_on, news=news, sym_on=sym_on,
+            bot = Scalper(executor, Journal(DATA_DIR / "signalbot"), symbols, is_on, news=news, sym_on=sym_on, frame_mode=frame_mode,
                           risk_pct=_env_float("RISK_PCT", 25), rr=_env_float("TP_R", 6.0),
                           hold_bars=int(_env_float("HOLD_BARS", 12)), sl_atr=_env_float("SL_ATR", 1.5),
                           trail_mode=(os.getenv("TRAIL_MODE") or "gap").lower(),
@@ -202,7 +208,7 @@ def state():
         "news": bot.state.get("news") if bot else None,
         "symbols": bot.view() if bot else {},
         "bot_error": bot.state.get("error") if bot else None,
-        "settings": ({"risk_pct": bot.risk_pct, "rr": bot.rr, "trail": bot.trail_mode, "early": bot.early_entry, "structure": bot.structure, "hold_bars": bot.hold_bars, "sl_atr": bot.sl_atr,
+        "settings": ({"frame_mode": frame_mode(), "risk_pct": bot.risk_pct, "rr": bot.rr, "trail": bot.trail_mode, "early": bot.early_entry, "structure": bot.structure, "hold_bars": bot.hold_bars, "sl_atr": bot.sl_atr,
                       "frames": "M5 → M15 → H1", "fast": 16, "slow": 26} if bot else None),
         "persist": SB["persist"].state if SB["persist"] else {"enabled": False, "error": "لم يبدأ"},
         "version": (os.getenv("RENDER_GIT_COMMIT") or "")[:7] or "محلي",
@@ -239,6 +245,17 @@ def set_symbol():
     saved[symbol] = bool(body.get("on"))
     store.meta_set("scalper_syms", saved)
     return jsonify({"ok": True, "symbol": symbol, "on": saved[symbol]})
+
+
+@app.post("/api/bot/frame")
+def set_frame():
+    if not _authorized():
+        return _deny()
+    fr = str((request.get_json(silent=True) or {}).get("frame") or "")
+    if fr not in ("auto", "M5", "M15", "H1"):
+        return jsonify({"error": "فريم غير مدعوم (auto, M5, M15, H1)"}), 400
+    store.meta_set("scalper_frame", fr)
+    return jsonify({"ok": True, "frame": fr})
 
 
 @app.post("/api/bot/reset-frames")

@@ -440,3 +440,12 @@ def test_bot_uses_structure_levels_by_default(tmp_path, monkeypatch):
     bot.tick()
     d = bot.sym["XAUUSDm"]
     assert len(ex.placed) == 1 and d["sl0"] < d["entry"] < d["tp"] and abs(d["arm1"] - 0.75) < 1e-9
+
+
+def test_fixed_frame_mode_overrides_auto_escalation(tmp_path):
+    ex = FakeEx()
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: 1_700_100_000.0, early_entry=False, structure=False,
+                  frame_mode=lambda: "H1")
+    ex.rows["H1"] = _rows_cross_up(n=60)
+    bot.tick()
+    assert bot.sym["XAUUSDm"]["tf"] == 2 and len(ex.placed) == 1

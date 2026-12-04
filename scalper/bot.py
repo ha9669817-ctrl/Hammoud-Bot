@@ -31,12 +31,13 @@ def _closed_error(e):
 
 
 class Scalper:
-    def __init__(self, executor, journal, symbols, is_enabled, news=None, now=time.time, sym_on=None,
+    def __init__(self, executor, journal, symbols, is_enabled, news=None, now=time.time, sym_on=None, frame_mode=None,
                  risk_pct=25.0, rr=6.0, hold_bars=12, sl_atr=1.5, trail_mode="gap", early_entry=True, structure=True):
         self.ex, self.j, self.is_enabled, self.news, self.now = executor, journal, is_enabled, news, now
         self.risk_pct, self.rr, self.hold_bars, self.sl_atr = risk_pct, rr, hold_bars, sl_atr
         self.trail_mode = trail_mode
         self.sym_on = sym_on or (lambda s: True)
+        self.frame_mode = frame_mode or (lambda: "auto")     # auto = يصعد بعد 3 خسائر، أو فريم ثابت يحدده المستخدم
         self.early_entry = early_entry
         self.structure = structure
         saved = journal.load_state().get("symbols", {})
@@ -99,6 +100,9 @@ class Scalper:
         if t - d["_last"] < TICK_CHECK_S:
             return
         d["_last"] = t
+        fm = self.frame_mode()
+        if fm in L.FRAMES:
+            d["tf"] = L.FRAMES.index(fm)                    # فريم ثابت من اختيار المستخدم (بلا تصعيد تلقائي)
         tf = L.FRAMES[d["tf"]]
         rows = self.ex.candle_rows(tf, 150, s)
         if len(rows) < L.SLOW + L.ATR_N + 2:
