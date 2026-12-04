@@ -155,7 +155,7 @@ def env(tmp_path):
     j = Journal(tmp_path)
     clock = {"t": 1_700_100_000.0}
     on = {"v": True}
-    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3, rr=2.0, early_entry=False)
+    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3, rr=2.0, early_entry=False, structure=False)
     return ex, j, bot, clock, on
 
 
@@ -285,7 +285,7 @@ def test_no_money_is_skipped_with_clear_reason_not_error(env):
 def test_default_time_exit_is_12_bars_for_stalled_trades(tmp_path):
     ex = FakeEx()
     clock = {"t": 1_700_100_000.0}
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"], early_entry=False)      # الافتراضي 12 شمعة
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"], early_entry=False, structure=False)      # الافتراضي 12 شمعة
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert len(ex.placed) == 1
@@ -388,7 +388,7 @@ def test_armed_trade_is_not_closed_by_time_but_stalled_one_is(env):
 
 def test_disabled_symbol_does_not_enter(tmp_path):
     ex = FakeEx()
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, sym_on=lambda s: False, now=lambda: 1_700_100_000.0, early_entry=False)
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, sym_on=lambda s: False, now=lambda: 1_700_100_000.0, early_entry=False, structure=False)
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert ex.placed == [] and "معطّل" in bot.sym["XAUUSDm"]["decision"] and bot.view()["XAUUSDm"]["enabled"] is False
@@ -396,9 +396,43 @@ def test_disabled_symbol_does_not_enter(tmp_path):
 
 def test_early_entry_enters_on_forming_bar_once(tmp_path):
     ex = FakeEx()
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: 1_700_100_000.0)      # الدخول المبكر افتراضي
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: 1_700_100_000.0, structure=False)      # الدخول المبكر افتراضي
     rows = _rows_cross_up(n=60)
     ex.rows["M5"] = rows[:-2] + [rows[-2][:1] + (100.0, 100.5, 99.5, 100.0)] + [rows[-1]]     # التقاطع يقع على الشمعة الأخيرة الجارية
     ex.rows["M5"][-1] = (rows[-1][0], 100.0, 110.5, 99.5, 110.0)
     bot.tick()
     assert len(ex.placed) == 1 and ex.placed[0][1] == "buy"
+
+
+def test_structure_levels_buy_stop_below_swing_low_and_target_at_swing_high():
+    highs = [100.0] * 20 + [100, 102, 110, 102, 100] + [100] * 5 + [101, 101.5]
+    lows = [h - 1 for h in highs]
+    lows[-4] = 96.0                                   # قاع حديث
+    price, a = 101.0, 2.0
+    sl, tp, r, why = L.structure_levels("buy", price, highs, lows, a)
+    assert why is None and abs(sl - (96.0 - 0.25 * a)) < 1e-9
+    assert abs(tp - 110.0) < 1e-9 and r > 1.5
+
+
+def test_structure_levels_skips_when_stop_too_far_and_widens_when_too_close():
+    n = 40
+    highs = [100.0] * n; lows = [99.0] * n; lows[-3] = 80.0
+    assert L.structure_levels("buy", 100.0, highs, lows, 2.0)[3] is not None          # بعيد جداً
+    lows2 = [99.9] * n
+    sl, tp, r, why = L.structure_levels("buy", 100.0, highs, lows2, 2.0)
+    assert why is None and abs((100.0 - sl) - 0.8 * 2.0) < 1e-9 and r == L.TP_FALLBACK_R
+
+
+def test_gap_stop_arms_earlier_with_smaller_arm1():
+    assert L.gap_stop("buy", 100, 98, 101.2, arm1=0.5) is not None
+    assert L.gap_stop("buy", 100, 98, 101.2) is None
+
+
+def test_bot_uses_structure_levels_by_default(tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "structure_levels", lambda side, price, h, l, a, rr: (price - 3.0, price + 4.5, 1.5, None))
+    ex = FakeEx()
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: 1_700_100_000.0, early_entry=False)
+    ex.rows["M5"] = _rows_cross_up(n=60)
+    bot.tick()
+    d = bot.sym["XAUUSDm"]
+    assert len(ex.placed) == 1 and d["sl0"] < d["entry"] < d["tp"] and abs(d["arm1"] - 0.75) < 1e-9

@@ -83,6 +83,34 @@ def stop_and_target(side, price, dist, rr):
     return price - sign * dist, price + sign * rr * dist
 
 
+SW_BARS, SW_BUF, SW_MIN, SW_MAX = 12, 0.25, 0.8, 3.0   # وقف خلف آخر 12 شمعة + 0.25 ATR، ضمن 0.8..3 ATR
+TP_LOOKBACK, TP_MIN_R, TP_FALLBACK_R = 60, 1.5, 3.0     # هدف: أقرب قمة/قاع (بروز) يعطي >= 1.5R، وإلا 3R
+
+
+def structure_levels(side, price, highs, lows, a, rr_cap=6.0):
+    """وقف وهدف من هيكل السوق: الوقف خلف آخر قاع (شراء) / قمة (بيع) من آخر 12 شمعة بمسافة أمان،
+    والهدف عند أقرب قمة/قاع سابق (بروز بشمعتين من كل جانب) يعطي >= 1.5R وبحد أقصى rr_cap.
+    يعيد (sl, tp, tp_r, سبب_تخطي)."""
+    sign = 1 if side == "buy" else -1
+    ext = min(lows[-SW_BARS:]) if sign == 1 else max(highs[-SW_BARS:])
+    sl = ext - sign * SW_BUF * a
+    dist = sign * (price - sl)
+    if dist < SW_MIN * a:
+        sl, dist = price - sign * SW_MIN * a, SW_MIN * a
+    if dist > SW_MAX * a:
+        return None, None, None, f"وقف الهيكل بعيد ({dist / a:.1f}×ATR أكثر من {SW_MAX:g}×ATR)"
+    series, lo = (highs, max(2, len(highs) - TP_LOOKBACK)) if sign == 1 else (lows, max(2, len(lows) - TP_LOOKBACK))
+    cands = []
+    for k in range(lo, len(series) - 2):
+        v = series[k]
+        piv = all(v > series[k + d] and v > series[k - d] for d in (1, 2)) if sign == 1 else all(v < series[k + d] and v < series[k - d] for d in (1, 2))
+        gain = sign * (v - price)
+        if piv and gain >= TP_MIN_R * dist:
+            cands.append(gain)
+    r = min(min(cands) / dist, rr_cap) if cands else TP_FALLBACK_R
+    return sl, price + sign * r * dist, r, None
+
+
 def ladder_stop(side, entry, sl0, best, act=ACT_R, keep=KEEP_FRAC):
     """وقف متحرك بنسبة من الربح: بعد أن يبلغ الربح act×R (نصف المخاطرة) يُؤمَّن keep (50%) من أقصى ربح بلغه السعر.
     يرتفع مع السعر ولا يرجع. يعيد None قبل بلوغ act."""
@@ -95,7 +123,7 @@ def ladder_stop(side, entry, sl0, best, act=ACT_R, keep=KEEP_FRAC):
     return entry + keep * gain if side == "buy" else entry - keep * gain
 
 
-def gap_stop(side, entry, sl0, best):
+def gap_stop(side, entry, sl0, best, arm1=ARM1_R):
     """وقف الفجوة: عند ربح 1R يُؤمَّن الدخول (+0.02R)، وعند 2R يلاحق السعر بفارق ثابت 1R حتى يتذبذب براحته."""
     risk = abs(entry - sl0)
     if risk <= 0:
@@ -104,13 +132,13 @@ def gap_stop(side, entry, sl0, best):
     gain = sign * (best - entry)
     if gain >= ARM2_R * risk:
         return best - sign * GAP_R * risk
-    if gain >= ARM1_R * risk:
+    if gain >= arm1 * risk:
         return entry + sign * BE_R * risk
     return None
 
 
-def trail_stop(mode, side, entry, sl0, best):
-    return gap_stop(side, entry, sl0, best) if mode == "gap" else ladder_stop(side, entry, sl0, best)
+def trail_stop(mode, side, entry, sl0, best, arm1=ARM1_R):
+    return gap_stop(side, entry, sl0, best, arm1) if mode == "gap" else ladder_stop(side, entry, sl0, best)
 
 
 def better_stop(side, old, new):

@@ -32,12 +32,13 @@ def _closed_error(e):
 
 class Scalper:
     def __init__(self, executor, journal, symbols, is_enabled, news=None, now=time.time, sym_on=None,
-                 risk_pct=25.0, rr=6.0, hold_bars=12, sl_atr=1.5, trail_mode="gap", early_entry=True):
+                 risk_pct=25.0, rr=6.0, hold_bars=12, sl_atr=1.5, trail_mode="gap", early_entry=True, structure=True):
         self.ex, self.j, self.is_enabled, self.news, self.now = executor, journal, is_enabled, news, now
         self.risk_pct, self.rr, self.hold_bars, self.sl_atr = risk_pct, rr, hold_bars, sl_atr
         self.trail_mode = trail_mode
         self.sym_on = sym_on or (lambda s: True)
         self.early_entry = early_entry
+        self.structure = structure
         saved = journal.load_state().get("symbols", {})
         self.sym = {}
         for s in symbols:
@@ -123,6 +124,14 @@ class Scalper:
         if not a:
             raise RuntimeError("ATR غير متاح")
         price, dist = rows[-1][4], self.sl_atr * a
+        sl_s = tp_s = tp_r = None
+        if self.structure:
+            sl_s, tp_s, tp_r, why = L.structure_levels(side, price, [r[2] for r in rows], [r[3] for r in rows], a, self.rr)
+            if why:
+                d["decision"] = f"{tf}: {why}"
+                self.j.event("skip", symbol=s, side=side, reason=why)
+                return
+            dist = abs(price - sl_s)
         spec = self.ex._spec(s)
         lots, risk, reason = L.size_trade(spec, self.balance(), self.risk_pct, dist)
         if reason:
@@ -130,7 +139,7 @@ class Scalper:
             self.j.event("skip", symbol=s, side=side, reason=reason)
             return
         dg = self.ex.price_digits(s)
-        sl, tp = L.stop_and_target(side, price, dist, self.rr)
+        sl, tp = (sl_s, tp_s) if self.structure else L.stop_and_target(side, price, dist, self.rr)
         try:
             ticket = self.ex.place_sized(s, side, lots, round(sl, dg), round(tp, dg))
         except Exception as e:
@@ -140,7 +149,7 @@ class Scalper:
                 return
             raise
         d.update(ticket=ticket, side=side, entry=price, sl0=round(sl, dg), stop=round(sl, dg), tp=round(tp, dg),
-                 best=price, open_ts=t, tf_open=tf, lots=lots, since=None, entries=d["entries"] + 1, _retry=0,
+                 best=price, open_ts=t, arm1=(min(L.ARM1_R, tp_r / 2) if tp_r else L.ARM1_R), tf_open=tf, lots=lots, since=None, entries=d["entries"] + 1, _retry=0,
                  decision=f"{tf}: دخل {side} لوت {lots} وقف {sl:.5g} هدف {tp:.5g}")
         self.j.event("entry", symbol=s, ticket=ticket, side=side, tf=tf, lots=lots, price=price, sl=sl, tp=tp, risk=round(risk, 2))
         self._save()
@@ -192,7 +201,7 @@ class Scalper:
         if close is None:
             close = px
         # وقف متحرك
-        new = L.trail_stop(self.trail_mode, d["side"], d["entry"], d["sl0"], d["best"])
+        new = L.trail_stop(self.trail_mode, d["side"], d["entry"], d["sl0"], d["best"], d.get("arm1", L.ARM1_R))
         if new is not None:
             new = round(new, self.ex.price_digits(s))        # نقارن بالقيمة المقرّبة حتى لا نعدّل بنفس الرقم مراراً
         if new is not None and L.better_stop(d["side"], d["stop"], new):
