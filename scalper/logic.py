@@ -48,39 +48,38 @@ def cross_signal(closes, i=None):
     return None
 
 
-ADX_N, ADX_MIN, ADX_MIN_BARS = 14, 20.0, 60            # ADX/DI (14) بطريقة Wilder؛ الاتجاه قوي عند ADX >= 20
+MACD_FAST, MACD_SLOW, MACD_SIG = 8, 21, 5               # MACD (8, 21, 5) على الإغلاق، الإشارة SMA
+MACD_MIN_BARS = 60
 
 
-def adx_values(highs, lows, closes, n=ADX_N):
-    """يعيد (+DI, -DI, ADX) عند آخر شمعة، بتمهيد Wilder (alpha = 1/n) كما في المؤشر القياسي."""
-    a = 1.0 / n
-    p = m = tr_s = adx = None
-    for i in range(1, len(closes)):
-        up, dn = highs[i] - highs[i - 1], lows[i - 1] - lows[i]
-        pdm = up if (up > dn and up > 0) else 0.0
-        mdm = dn if (dn > up and dn > 0) else 0.0
-        tr = max(highs[i] - lows[i], abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1]))
-        if tr_s is None:
-            p, m, tr_s = pdm, mdm, tr
-        else:
-            p, m, tr_s = p + a * (pdm - p), m + a * (mdm - m), tr_s + a * (tr - tr_s)
-        pdi = 100 * p / tr_s if tr_s else 0.0
-        mdi = 100 * m / tr_s if tr_s else 0.0
-        dx = 100 * abs(pdi - mdi) / ((pdi + mdi) or 1.0)
-        adx = dx if adx is None else adx + a * (dx - adx)
-    return pdi, mdi, adx
+def ema_series(values, n):
+    a = 2.0 / (n + 1)
+    out, e = [], None
+    for v in values:
+        e = v if e is None else e + a * (v - e)
+        out.append(e)
+    return out
 
 
-def adx_allows(side, highs, lows, closes):
-    """فلتر ADX لإشارة التقاطع عند آخر شمعة مكتملة: (1) ADX >= 20 أي اتجاه قائم لا سوق عرضي،
-    (2) اتجاه DI يوافق الإشارة (+DI > -DI للشراء، والعكس للبيع). يعيد (مسموح, سبب_المنع)."""
-    if len(closes) < ADX_MIN_BARS:
-        return False, "شموع غير كافية لـ ADX"
-    pdi, mdi, adx = adx_values(highs, lows, closes)
-    if adx < ADX_MIN:
-        return False, f"ADX {adx:.0f} أقل من {ADX_MIN:.0f}: سوق عرضي بلا اتجاه"
-    if (side == "buy" and pdi <= mdi) or (side == "sell" and mdi <= pdi):
-        return False, f"ADX: اتجاه DI عكس الإشارة (+DI {pdi:.0f} / -DI {mdi:.0f})"
+def macd_hist(closes):
+    """هيستوجرام MACD (8,21,5) عند آخر شمعة وما قبلها: (hist, hist_prev). الإشارة = SMA(5) لخط MACD."""
+    f, sl = ema_series(closes, MACD_FAST), ema_series(closes, MACD_SLOW)
+    line = [x - y for x, y in zip(f, sl)]
+    sig = sma(line, MACD_SIG)[-1]
+    sig_prev = sma(line[:-1], MACD_SIG)[-1]
+    return line[-1] - sig, line[-2] - sig_prev
+
+
+def macd_allows(side, closes):
+    """فلتر MACD لإشارة التقاطع: للشراء الهيستوجرام > 0 وأكبر من الشمعة السابقة، وللبيع < 0 وأقل منها.
+    يعيد (مسموح, سبب_المنع)."""
+    if len(closes) < MACD_MIN_BARS:
+        return False, "شموع غير كافية لـ MACD"
+    h, hp = macd_hist(closes)
+    if side == "buy" and not (h > 0 and h > hp):
+        return False, f"MACD لا يدعم الشراء (هيستوجرام {h:.3g} مقابل السابق {hp:.3g})"
+    if side == "sell" and not (h < 0 and h < hp):
+        return False, f"MACD لا يدعم البيع (هيستوجرام {h:.3g} مقابل السابق {hp:.3g})"
     return True, None
 
 

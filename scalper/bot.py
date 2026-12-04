@@ -32,12 +32,12 @@ def _closed_error(e):
 
 class Scalper:
     def __init__(self, executor, journal, symbols, is_enabled, news=None, now=time.time, sym_on=None,
-                 risk_pct=25.0, rr=6.0, hold_bars=12, sl_atr=1.5, trail_mode="gap", adx_filter=True):
+                 risk_pct=25.0, rr=6.0, hold_bars=12, sl_atr=1.5, trail_mode="gap", macd_filter=True):
         self.ex, self.j, self.is_enabled, self.news, self.now = executor, journal, is_enabled, news, now
         self.risk_pct, self.rr, self.hold_bars, self.sl_atr = risk_pct, rr, hold_bars, sl_atr
         self.trail_mode = trail_mode
         self.sym_on = sym_on or (lambda s: True)
-        self.adx_filter = adx_filter
+        self.macd_filter = macd_filter
         saved = journal.load_state().get("symbols", {})
         self.sym = {}
         for s in symbols:
@@ -100,7 +100,7 @@ class Scalper:
         d["_last"] = t
         tf = L.FRAMES[d["tf"]]
         rows = self.ex.candle_rows(tf, 150, s)
-        if len(rows) < max(L.SLOW + L.ATR_N + 2, L.ADX_MIN_BARS + 2 if self.adx_filter else 0):
+        if len(rows) < max(L.SLOW + L.ATR_N + 2, L.MACD_MIN_BARS + 2 if self.macd_filter else 0):
             raise RuntimeError(f"شموع {tf} غير كافية ({len(rows)})")
         i = len(rows) - 2                                   # آخر شمعة مكتملة (الأخيرة جارية)
         bar_ts = rows[i][0]
@@ -116,8 +116,8 @@ class Scalper:
             d["decision"] = f"{tf}: تقاطع {side} لكن {news_why}"
             self.j.event("skip", symbol=s, side=side, reason=news_why)
             return
-        if self.adx_filter:
-            allowed, why = L.adx_allows(side, [r[2] for r in rows[: i + 1]], [r[3] for r in rows[: i + 1]], closes)
+        if self.macd_filter:
+            allowed, why = L.macd_allows(side, closes)
             if not allowed:
                 d["decision"] = f"{tf}: تقاطع {side} لكن {why}"
                 self.j.event("skip", symbol=s, side=side, reason=why)

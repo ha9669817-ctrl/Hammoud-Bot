@@ -155,7 +155,7 @@ def env(tmp_path):
     j = Journal(tmp_path)
     clock = {"t": 1_700_100_000.0}
     on = {"v": True}
-    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3, rr=2.0, adx_filter=False)
+    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3, rr=2.0, macd_filter=False)
     return ex, j, bot, clock, on
 
 
@@ -285,7 +285,7 @@ def test_no_money_is_skipped_with_clear_reason_not_error(env):
 def test_default_time_exit_is_12_bars_for_stalled_trades(tmp_path):
     ex = FakeEx()
     clock = {"t": 1_700_100_000.0}
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"], adx_filter=False)      # الافتراضي 12 شمعة
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"], macd_filter=False)      # الافتراضي 12 شمعة
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert len(ex.placed) == 1
@@ -388,50 +388,39 @@ def test_armed_trade_is_not_closed_by_time_but_stalled_one_is(env):
 
 def test_disabled_symbol_does_not_enter(tmp_path):
     ex = FakeEx()
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, sym_on=lambda s: False, now=lambda: 1_700_100_000.0, adx_filter=False)
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, sym_on=lambda s: False, now=lambda: 1_700_100_000.0, macd_filter=False)
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert ex.placed == [] and "معطّل" in bot.sym["XAUUSDm"]["decision"] and bot.view()["XAUUSDm"]["enabled"] is False
 
 
-def _trend(n=120, step=1.0, base=100.0, wiggle=0.3):
-    out = []
-    for i in range(n):
-        out.append(base + step * i + (wiggle if i % 2 else -wiggle))
-    return out
+def _accel(n=80, up=True):
+    c = [100.0] * 50
+    for i in range(n - 50):
+        c.append(c[-1] + (0.02 * i if up else -0.02 * i))     # تسارع تدريجي
+    return c
 
 
-def _hl(closes, rng=0.5):
-    return [c + rng for c in closes], [c - rng for c in closes]
+def test_macd_allows_accelerating_move_for_matching_side_only():
+    up = _accel(up=True)
+    assert L.macd_allows("buy", up)[0] is True
+    assert L.macd_allows("sell", up)[0] is False
+    dn = _accel(up=False)
+    assert L.macd_allows("sell", dn)[0] is True
+    assert L.macd_allows("buy", dn)[0] is False
 
 
-def test_adx_allows_strong_uptrend_for_buy_only():
-    c = _trend()
-    h, l = _hl(c)
-    assert L.adx_allows("buy", h, l, c)[0] is True
-    ok, why = L.adx_allows("sell", h, l, c)
-    assert not ok and "DI" in why
+def test_macd_blocks_when_momentum_fading_and_short_history():
+    c = _accel(up=True) + [_accel(up=True)[-1] - 0.05 * k for k in range(1, 6)]   # الزخم ينعكس
+    ok, why = L.macd_allows("buy", c)
+    assert not ok and "MACD" in why
+    assert L.macd_allows("buy", c[:20])[0] is False
 
 
-def test_adx_blocks_sideways_market_and_short_history():
-    import math
-    c = [100 + 0.4 * math.sin(i * 1.7) for i in range(120)]        # تذبذب عرضي بلا اتجاه
-    h, l = _hl(c, 0.3)
-    ok, why = L.adx_allows("buy", h, l, c)
-    assert not ok and "ADX" in why
-    assert L.adx_allows("buy", h[:30], l[:30], c[:30])[0] is False
-
-
-def test_adx_values_match_known_direction():
-    c = _trend()
-    h, l = _hl(c)
-    pdi, mdi, adx = L.adx_values(h, l, c)
-    assert pdi > mdi and adx > 40
-
-
-def test_bot_skips_entry_when_adx_blocks(tmp_path):
+def test_bot_skips_entry_when_macd_blocks(tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "macd_allows", lambda side, closes: (False, "MACD لا يدعم الشراء"))
     ex = FakeEx()
     bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: 1_700_100_000.0)    # الفلتر مفعّل افتراضياً
-    ex.rows["M5"] = _rows_cross_up(n=150)                 # قفزة واحدة بعد سكون: ADX منخفض أو DI لا يوافق
+    ex.rows["M5"] = _rows_cross_up(n=150)                 # قفزة واحدة بعد سكون: الزخم لا يدعم
     bot.tick()
-    assert ex.placed == [] and "ADX" in bot.sym["XAUUSDm"]["decision"]
+    assert ex.placed == [] and "MACD" in bot.sym["XAUUSDm"]["decision"]
