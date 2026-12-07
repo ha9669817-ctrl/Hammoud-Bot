@@ -123,7 +123,8 @@ def boot():
             bot = Scalper(executor, Journal(DATA_DIR / "signalbot"), symbols, is_on, news=news, sym_on=sym_on, frame_mode=frame_mode,
                           risk_pct=_env_float("RISK_PCT", 25), rr=_env_float("TP_R", 6.0),
                           hold_bars=int(_env_float("HOLD_BARS", 12)), sl_atr=_env_float("SL_ATR", 1.5),
-                          trail_mode=(os.getenv("TRAIL_MODE") or "gap").lower(),
+                          trail_mode=(os.getenv("TRAIL_MODE") or "dollar").lower(),
+                          trail_act_usd=_env_float("TRAIL_ACT_USD", 6.0), trail_gap_usd=_env_float("TRAIL_GAP_USD", 3.0),
                           early_entry=(os.getenv("EARLY_ENTRY", "1") != "0"),
                           structure=(os.getenv("STRUCTURE_STOPS", "1") != "0"))
             threading.Thread(target=_loop, args=(bot,), daemon=True).start()
@@ -208,7 +209,7 @@ def state():
         "news": bot.state.get("news") if bot else None,
         "symbols": bot.view() if bot else {},
         "bot_error": bot.state.get("error") if bot else None,
-        "settings": ({"frame_mode": frame_mode(), "risk_pct": bot.risk_pct, "rr": bot.rr, "trail": bot.trail_mode, "early": bot.early_entry, "structure": bot.structure, "hold_bars": bot.hold_bars, "sl_atr": bot.sl_atr,
+        "settings": ({"frame_mode": frame_mode(), "risk_pct": bot.risk_pct, "rr": bot.rr, "trail": bot.trail_mode, "trail_act": bot.trail_act_usd, "trail_gap": bot.trail_gap_usd, "early": bot.early_entry, "structure": bot.structure, "hold_bars": bot.hold_bars, "sl_atr": bot.sl_atr,
                       "frames": "M5 → M15 → H1", "fast": 16, "slow": 26} if bot else None),
         "persist": SB["persist"].state if SB["persist"] else {"enabled": False, "error": "لم يبدأ"},
         "version": (os.getenv("RENDER_GIT_COMMIT") or "")[:7] or "محلي",

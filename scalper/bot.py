@@ -32,10 +32,11 @@ def _closed_error(e):
 
 class Scalper:
     def __init__(self, executor, journal, symbols, is_enabled, news=None, now=time.time, sym_on=None, frame_mode=None,
-                 risk_pct=25.0, rr=6.0, hold_bars=12, sl_atr=1.5, trail_mode="gap", early_entry=True, structure=True):
+                 risk_pct=25.0, rr=6.0, hold_bars=12, sl_atr=1.5, trail_mode="dollar", early_entry=True, trail_act_usd=6.0, trail_gap_usd=3.0, structure=True):
         self.ex, self.j, self.is_enabled, self.news, self.now = executor, journal, is_enabled, news, now
         self.risk_pct, self.rr, self.hold_bars, self.sl_atr = risk_pct, rr, hold_bars, sl_atr
         self.trail_mode = trail_mode
+        self.trail_act_usd, self.trail_gap_usd = trail_act_usd, trail_gap_usd
         self.sym_on = sym_on or (lambda s: True)
         self.frame_mode = frame_mode or (lambda: "auto")     # auto = يصعد بعد 3 خسائر، أو فريم ثابت يحدده المستخدم
         self.early_entry = early_entry
@@ -205,7 +206,11 @@ class Scalper:
         if close is None:
             close = px
         # وقف متحرك
-        new = L.trail_stop(self.trail_mode, d["side"], d["entry"], d["sl0"], d["best"], d.get("arm1", L.ARM1_R))
+        if self.trail_mode == "dollar":
+            upp = self.ex.usd_per_price(s, L.min_lot(self.ex._spec(s)))      # دولار لكل 1.0 حركة على أقل لوت
+            new = L.dollar_trail(d["side"], d["entry"], d["best"], self.trail_act_usd / upp, self.trail_gap_usd / upp) if upp > 0 else None
+        else:
+            new = L.trail_stop(self.trail_mode, d["side"], d["entry"], d["sl0"], d["best"], d.get("arm1", L.ARM1_R))
         if new is not None:
             new = round(new, self.ex.price_digits(s))        # نقارن بالقيمة المقرّبة حتى لا نعدّل بنفس الرقم مراراً
         if new is not None and L.better_stop(d["side"], d["stop"], new):

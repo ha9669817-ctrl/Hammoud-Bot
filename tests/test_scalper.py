@@ -155,7 +155,7 @@ def env(tmp_path):
     j = Journal(tmp_path)
     clock = {"t": 1_700_100_000.0}
     on = {"v": True}
-    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3, rr=2.0, early_entry=False, structure=False)
+    bot = Scalper(ex, j, ["XAUUSDm"], lambda: on["v"], news=None, now=lambda: clock["t"], hold_bars=3, rr=2.0, early_entry=False, structure=False, trail_mode="gap")
     return ex, j, bot, clock, on
 
 
@@ -285,7 +285,7 @@ def test_no_money_is_skipped_with_clear_reason_not_error(env):
 def test_default_time_exit_is_12_bars_for_stalled_trades(tmp_path):
     ex = FakeEx()
     clock = {"t": 1_700_100_000.0}
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"], early_entry=False, structure=False)      # الافتراضي 12 شمعة
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: clock["t"], early_entry=False, structure=False, trail_mode="gap")      # الافتراضي 12 شمعة
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert len(ex.placed) == 1
@@ -388,7 +388,7 @@ def test_armed_trade_is_not_closed_by_time_but_stalled_one_is(env):
 
 def test_disabled_symbol_does_not_enter(tmp_path):
     ex = FakeEx()
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, sym_on=lambda s: False, now=lambda: 1_700_100_000.0, early_entry=False, structure=False)
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, sym_on=lambda s: False, now=lambda: 1_700_100_000.0, early_entry=False, structure=False, trail_mode="gap")
     ex.rows["M5"] = _rows_cross_up()
     bot.tick()
     assert ex.placed == [] and "معطّل" in bot.sym["XAUUSDm"]["decision"] and bot.view()["XAUUSDm"]["enabled"] is False
@@ -444,8 +444,32 @@ def test_bot_uses_structure_levels_by_default(tmp_path, monkeypatch):
 
 def test_fixed_frame_mode_overrides_auto_escalation(tmp_path):
     ex = FakeEx()
-    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: 1_700_100_000.0, early_entry=False, structure=False,
+    bot = Scalper(ex, Journal(tmp_path), ["XAUUSDm"], lambda: True, now=lambda: 1_700_100_000.0, early_entry=False, structure=False, trail_mode="gap",
                   frame_mode=lambda: "H1")
     ex.rows["H1"] = _rows_cross_up(n=60)
     bot.tick()
     assert bot.sym["XAUUSDm"]["tf"] == 2 and len(ex.placed) == 1
+
+
+def test_dollar_trail_activates_at_act_and_follows_with_gap():
+    assert L.dollar_trail("buy", 100.0, 105.9, 6.0, 3.0) is None
+    assert abs(L.dollar_trail("buy", 100.0, 108.0, 6.0, 3.0) - 105.0) < 1e-9
+    assert abs(L.dollar_trail("sell", 100.0, 92.0, 6.0, 3.0) - 95.0) < 1e-9
+
+
+def test_bot_dollar_trail_follows_3_behind_after_6_in_min_lot_price_units(env):
+    ex, j, bot, clock, on = env
+    bot.trail_mode = "dollar"
+    ex.rows["M5"] = _rows_cross_up()
+    bot.tick()
+    tk = ex.next
+    d = bot.sym["XAUUSDm"]
+    ex.bars_for = lambda s, since: ([], None, None)
+    ex.pos[tk]["profit"] = 5.0 * 100 * d["lots"]            # حركة 5 بالسعر: قبل التفعيل (6)
+    clock["t"] += 3
+    bot.tick()
+    assert not ex.modified
+    ex.pos[tk]["profit"] = 8.0 * 100 * d["lots"]            # حركة 8: الوقف عند 8-3 = 5 فوق الدخول
+    clock["t"] += 3
+    bot.tick()
+    assert ex.modified and ex.modified[-1][1] == pytest.approx(d["entry"] + 5.0, abs=0.02)

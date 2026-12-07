@@ -149,6 +149,20 @@ def gap_stop(side, entry, sl0, best, arm1=ARM1_R):
     return None
 
 
+def min_lot(spec):
+    step = float(spec.get("volumeStep") or spec.get("volume_step") or 0.01)
+    return float(spec.get("volumeMin") or spec.get("volume_min") or step)
+
+
+def dollar_trail(side, entry, best, act_px, gap_px):
+    """وقف بالدولار: بعد أن يبلغ الربح act_px (ما يعادل 5-6$ على أقل لوت) يلاحق أفضل سعر بفارق gap_px (3$ على أقل لوت).
+    المسافتان بالسعر فتنطبقان بنفس القيمة على كل اللوتات، وتُحسب لكل رمز من مواصفاته."""
+    sign = 1 if side == "buy" else -1
+    if act_px <= 0 or sign * (best - entry) < act_px:
+        return None
+    return best - sign * gap_px
+
+
 def trail_stop(mode, side, entry, sl0, best, arm1=ARM1_R):
     return gap_stop(side, entry, sl0, best, arm1) if mode == "gap" else ladder_stop(side, entry, sl0, best)
 
