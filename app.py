@@ -8,6 +8,7 @@ from pathlib import Path
 from flask import Flask, Response, jsonify, request
 
 import history
+from backtest import jobs as bt_jobs
 from broker import SignalExecutor, make_client
 from persist import Persist
 from scalper.bot import Scalper
@@ -184,6 +185,69 @@ def _stuck_where():
 @app.get("/health")
 def health():
     return jsonify({"ok": True})
+
+
+BT_DIR = DATA_DIR / "backtest"
+
+
+def _looks_mql(code: str) -> bool:
+    c = code[:20000]
+    return ("OnTick" in c or "#property" in c or "OnInit(" in c) and "def " not in c
+
+
+@app.get("/backtest")
+def backtest_page():
+    return Response((ROOT / "web" / "backtest.html").read_text(encoding="utf-8"), mimetype="text/html")
+
+
+@app.post("/api/backtest/run")
+def backtest_run():
+    if not _authorized():
+        return _deny()
+    b = request.get_json(silent=True) or {}
+    code = str(b.get("code") or "")
+    if not code.strip():
+        return jsonify({"error": "الصق كود البوت أولاً"}), 400
+    if _looks_mql(code):
+        return jsonify({"error": "هذا كود MQL5 (MT5) ولا يمكن تشغيله على الخادم. أرسله لي في المحادثة وأحوّله لبايثون ثم الصقه هنا."}), 400
+    try:
+        compile(code, "bot.py", "exec")
+    except SyntaxError as e:
+        return jsonify({"error": f"خطأ في صياغة الكود: السطر {e.lineno}: {e.msg}"}), 400
+    try:
+        cfg = {
+            "account_type": "cent" if b.get("account_type") == "cent" else "usd",
+            "balance": float(b.get("balance") or 0), "spread": float(b.get("spread") if b.get("spread") not in (None, "") else 0.3),
+            "contract": float(b.get("contract") or 100), "symbol": str(b.get("symbol") or "XAUUSD")[:20],
+            "symbol_data": str(b.get("symbol_data") or "XAUUSDm")[:20], "days": max(1, min(60, int(b.get("days") or 20))),
+            "warmup_bars": int(b.get("warmup_bars") or 15000), "min_lot": float(b.get("min_lot") or 0.01), "leverage": max(1.0, float(b.get("leverage") or 500)),
+        }
+    except (TypeError, ValueError):
+        return jsonify({"error": "قيم الإعدادات غير صحيحة"}), 400
+    if cfg["balance"] <= 0 or cfg["spread"] < 0 or cfg["contract"] <= 0:
+        return jsonify({"error": "الرصيد والعقد يجب أن يكونا موجبين"}), 400
+    csv_text = b.get("csv") if b.get("csv") else None
+    ex = SB["bot"].ex if SB.get("bot") is not None else None
+    try:
+        jid = bt_jobs.start(BT_DIR, code, cfg, csv_text, ex)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"ok": True, "id": jid})
+
+
+@app.get("/api/backtest/history")
+def backtest_history():
+    if not _authorized():
+        return _deny()
+    return jsonify({"jobs": bt_jobs.history(BT_DIR)})
+
+
+@app.get("/api/backtest/<jid>")
+def backtest_get(jid):
+    if not _authorized():
+        return _deny()
+    d = bt_jobs.get(BT_DIR, jid)
+    return (jsonify(d), 200) if d else (jsonify({"error": "غير موجود"}), 404)
 
 
 @app.get("/")

@@ -358,6 +358,20 @@ class SignalExecutor:
         rows.sort()
         return rows[-count:]
 
+    def candles_between(self, symbol, tf, start, end, count=1000):
+        """[(epoch, o, h, l, c)] بين زمنين (datetime UTC) بطلب واحد؛ للاختبار التاريخي (يُستدعى بنوافذ متتالية)."""
+        data = self.client._acct("GET", "/candles", params={
+            "symbol": symbol, "timeframe": tf, "count": count, "from": start.isoformat(), "to": end.isoformat()})
+        rows = []
+        for c in _items(data, "candles", "data", "items", "bars"):
+            if not isinstance(c, dict) or c.get("open") is None:
+                continue
+            t = _ts_any(c.get("time") or c.get("timestamp") or c.get("open_time") or c.get("t"))
+            if t is not None:
+                rows.append((t.timestamp(), float(c["open"]), float(c["high"]), float(c["low"]), float(c["close"])))
+        rows.sort()
+        return rows
+
     def structure_bars(self, symbol=None, tf="M5", count=80):
         """(high, low, close) لآخر شموع M5 (الأقدم أولاً، والأخيرة جارية). ذاكرة 15 ثانية لتخفيف الطلبات."""
         symbol = symbol or self.symbol
