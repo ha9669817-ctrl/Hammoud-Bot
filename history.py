@@ -10,7 +10,7 @@ import pandas as pd
 
 from broker import INTERVAL_SEC, _items, _ts_any, utc_now
 
-HIST_TF = {"5m": "M5", "15m": "M15", "1h": "H1", "1d": "D1", "1w": "W1", "1mo": "MN1"}
+HIST_TF = {"1m": "M1", "5m": "M5", "15m": "M15", "30m": "M30", "1h": "H1", "4h": "H4", "1d": "D1", "1w": "W1", "1mo": "MN1"}
 HIST_CHUNK = 500
 HIST_STALE_S = 1800
 HIST_LOCK = threading.Lock()

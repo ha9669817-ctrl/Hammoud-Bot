@@ -94,12 +94,14 @@ def install_shim(eng):
 
     class Candles:
         def get(self, account_id=None, symbol=None, count=100, timeframe="M1", **kw):
+            if symbol:
+                eng.symbol = symbol
             return eng.candles(str(timeframe).upper(), int(count))
 
     class Orders:
         def place(self, account_id=None, type="market", symbol=None, side="buy", volume=0.01, stop_loss=None, take_profit=None,
                   comment="", **kw):
-            return eng.place(side, volume, stop_loss, take_profit, comment)
+            return eng.place(side, volume, stop_loss, take_profit, comment, symbol)
 
     class Positions:
         def close(self, account_id=None, ticket=None, **kw):
@@ -140,6 +142,24 @@ class Prog:
         os.replace(tmp, self.job / "progress.json")
 
 
+class PrintToLog:
+    """يحوّل print() في كود البوت إلى سجل الاختبار بدل stdout."""
+
+    def __init__(self, prog):
+        self.prog, self.buf = prog, ""
+
+    def write(self, text):
+        self.buf += text
+        while "\n" in self.buf:
+            line, self.buf = self.buf.split("\n", 1)
+            if line.strip():
+                logging.getLogger("print").info(line.strip())
+        return len(text)
+
+    def flush(self):
+        pass
+
+
 class LogH(logging.Handler):
     def __init__(self, prog):
         super().__init__()
@@ -165,6 +185,7 @@ def main(job):
     root = logging.getLogger()
     root.addHandler(LogH(prog))
     root.setLevel(logging.INFO)
+    sys.stdout = sys.stderr = PrintToLog(prog)
     install_shim(eng)
     time_mod = _time
     time_mod.time = lambda: eng.now

@@ -1,5 +1,6 @@
 """موقع سكالب التقاطع: SMA16/SMA26 ← دخول فوري ← وقف متحرك ← تصعيد الفريم بعد الخسائر (حساب تجريبي فقط)."""
 import hmac
+import re
 import os
 import threading
 import time
@@ -227,9 +228,15 @@ def backtest_run():
     if cfg["balance"] <= 0 or cfg["spread"] < 0 or cfg["contract"] <= 0:
         return jsonify({"error": "الرصيد والعقد يجب أن يكونا موجبين"}), 400
     csv_text = b.get("csv") if b.get("csv") else None
-    ex = SB["bot"].ex if SB.get("bot") is not None else None
+    csv_path = None
+    if b.get("saved_file"):
+        name = str(b["saved_file"])
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+\.csv", name) or not (HIST_DIR / name).is_file():
+            return jsonify({"error": "الملف المحفوظ غير موجود"}), 400
+        csv_path = HIST_DIR / name
+    client = make_client(store) if csv_text is None and csv_path is None else None
     try:
-        jid = bt_jobs.start(BT_DIR, code, cfg, csv_text, ex)
+        jid = bt_jobs.start(BT_DIR, code, cfg, csv_text, client, csv_path)
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     return jsonify({"ok": True, "id": jid})
@@ -364,6 +371,15 @@ def history_status():
     if not _authorized():
         return _deny()
     return jsonify(history.snapshot(HIST_DIR))
+
+
+@app.get("/api/history/file/<name>")
+def history_file(name):
+    if not _authorized():
+        return _deny()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+\.csv", name) or not (HIST_DIR / name).is_file():
+        return jsonify({"error": "غير موجود"}), 404
+    return Response((HIST_DIR / name).read_bytes(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={name}"})
 
 
 @app.get("/api/history/zip")

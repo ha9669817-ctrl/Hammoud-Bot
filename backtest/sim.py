@@ -197,7 +197,7 @@ class Engine:
         out = []
         for p in self.positions:
             px = bid if p["side"] == "buy" else ask
-            out.append(Obj(ticket=p["ticket"], id=p["ticket"], symbol=self.symbol, side=p["side"], type=p["side"],
+            out.append(Obj(ticket=p["ticket"], id=p["ticket"], symbol=p.get("symbol", self.symbol), side=p["side"], type=p["side"],
                            volume=p["volume"], entry_price=p["entry"], open_price=p["entry"], price_open=p["entry"],
                            stop_loss=p["sl"] or 0.0, take_profit=p["tp"] or 0.0, sl=p["sl"] or 0.0, tp=p["tp"] or 0.0,
                            profit=self._pl(p, px), current_price=px, comment=p.get("comment", "")))
@@ -209,7 +209,9 @@ class Engine:
         return Obj(account=info, info=info, balance=self.balance, equity=eq, positions=self.positions_view())
 
     # ---------- الأوامر ----------
-    def place(self, side, volume, sl=None, tp=None, comment=""):
+    def place(self, side, volume, sl=None, tp=None, comment="", symbol=None):
+        if symbol:
+            self.symbol = symbol
         side = str(side).lower()
         if side not in ("buy", "sell"):
             raise ValueError(f"اتجاه غير معروف: {side}")
@@ -226,7 +228,7 @@ class Engine:
         if self.equity() - self.margin_used() < need:
             raise ValueError(f"NO_MONEY: الهامش لا يكفي (يلزم {need:.2f}، متاح {self.equity() - self.margin_used():.2f})")
         self._next_ticket += 1
-        p = dict(ticket=self._next_ticket, side=side, volume=volume, entry=px, sl=sl, tp=tp, open_t=self.now, comment=comment)
+        p = dict(ticket=self._next_ticket, symbol=self.symbol, side=side, volume=volume, entry=px, sl=sl, tp=tp, open_t=self.now, comment=comment)
         self.positions.append(p)
         return Obj(ticket=p["ticket"], order_id=p["ticket"], id=p["ticket"], status="filled", price=px)
 

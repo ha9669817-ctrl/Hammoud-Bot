@@ -83,7 +83,8 @@ th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--card)
     </div>
     <label>الرافعة المالية (1:x)</label><input id="lev" type="number" value="500" min="1"><div class="hint">تحدد الهامش المطلوب: صفقة لا يكفيها الهامش تُرفض (NO_MONEY) والحساب ينتهي عند هامش 20%.</div>
     <label>مصدر الشموع</label>
-    <select id="src"><option value="broker">من الوسيط (آخر أيام)</option><option value="csv">ملف CSV</option></select>
+    <select id="src"><option value="broker">من الوسيط (آخر أيام)</option><option value="saved">ملف محفوظ (من تبويب تحميل الشموع)</option><option value="csv">رفع ملف CSV</option></select>
+    <div id="savedBox" style="display:none"><label>الملف المحفوظ (شموع دقيقة)</label><select id="savedSel"></select><div class="hint" id="savedInfo">حمّل شموع 1m أولاً من تبويب «تحميل الشموع».</div></div>
     <div id="brk"><div class="row2"><div><label>رمز الوسيط</label><input id="sym" value="XAUUSDm"></div><div><label>عدد الأيام</label><input id="days" type="number" value="20" min="1" max="60"></div></div>
       <div class="hint">يحتاج البوت الرئيسي شغّالاً. شموع الدقيقة تُجمَّع داخلياً لباقي الفريمات.</div></div>
     <div id="csvBox" style="display:none"><label>ملف شموع الدقيقة (time,open,high,low,close)</label><input id="csv" type="file" accept=".csv,.txt"><div class="hint" id="csvInfo"></div></div>
@@ -98,7 +99,7 @@ th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--card)
 
   <div class="panel">
     <div class="tabs" id="tabs">
-      <button class="on" data-p="pRun">التشغيل</button><button data-p="pRes">النتائج</button><button data-p="pChart">الرسم</button><button data-p="pTr">الصفقات</button><button data-p="pLog">السجل</button><button data-p="pHis">الاختبارات السابقة</button>
+      <button class="on" data-p="pRun">التشغيل</button><button data-p="pRes">النتائج</button><button data-p="pChart">الرسم</button><button data-p="pTr">الصفقات</button><button data-p="pLog">السجل</button><button data-p="pDl">تحميل الشموع</button><button data-p="pHis">الاختبارات السابقة</button>
     </div>
     <div class="pane on" id="pRun">
       <div id="idle" class="mut">اضبط الإعدادات، الصق الكود، ثم اضغط تشغيل. النتائج تظهر هنا مباشرة.</div>
@@ -114,6 +115,23 @@ th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--card)
     <div class="pane" id="pChart"><canvas id="cvPrice" height="300"></canvas><div style="height:10px"></div><canvas id="cvEq" height="220"></canvas><div class="hint">سهم أزرق: شراء، أحمر: بيع، خط متقطع: من الدخول للخروج (أخضر ربح/أحمر خسارة). مرّر المؤشر على منحنى الرصيد.</div></div>
     <div class="pane" id="pTr"><div class="tw"><table><thead><tr><th>#</th><th>الاتجاه</th><th>اللوت</th><th>الدخول</th><th>الخروج</th><th>السبب</th><th>الربح</th><th>وقت الدخول</th></tr></thead><tbody id="trb"></tbody></table></div></div>
     <div class="pane" id="pLog"><div class="log" id="fullLog">—</div></div>
+    <div class="pane" id="pDl">
+      <div class="row2"><div><label>الرموز (اكتب أي رمز، افصل بفاصلة)</label><input id="dlSym" value="XAUUSDm"></div><div><label>عدد الأيام (1–400)</label><input id="dlDays" type="number" value="30" min="1" max="400"></div></div>
+      <label>الفريمات</label>
+      <div id="dlTf" style="display:flex;gap:8px;flex-wrap:wrap">
+        <label style="display:flex;gap:5px;align-items:center;margin:0"><input type="checkbox" value="1m" checked style="width:auto"> 1د</label>
+        <label style="display:flex;gap:5px;align-items:center;margin:0"><input type="checkbox" value="5m" style="width:auto"> 5د</label>
+        <label style="display:flex;gap:5px;align-items:center;margin:0"><input type="checkbox" value="15m" style="width:auto"> 15د</label>
+        <label style="display:flex;gap:5px;align-items:center;margin:0"><input type="checkbox" value="30m" style="width:auto"> 30د</label>
+        <label style="display:flex;gap:5px;align-items:center;margin:0"><input type="checkbox" value="1h" style="width:auto"> ساعة</label>
+        <label style="display:flex;gap:5px;align-items:center;margin:0"><input type="checkbox" value="4h" style="width:auto"> 4 ساعات</label>
+        <label style="display:flex;gap:5px;align-items:center;margin:0"><input type="checkbox" value="1d" style="width:auto"> يوم</label>
+      </div>
+      <div class="hint">شموع الدقيقة (1د) هي التي يحتاجها الاختبار التاريخي. الأسبوع الواحد ≈ 7000 شمعة دقيقة، والسحب ببطء لتجنب حدود الوسيط.</div>
+      <button class="run" id="dlGo" style="max-width:260px">⬇ بدء التحميل</button> <button class="run" id="dlZip" style="max-width:200px;background:linear-gradient(135deg,#3b9cff,#8cc6ff);box-shadow:none">ZIP لكل الملفات</button>
+      <div class="hint" id="dlMsg"></div>
+      <div class="tw" style="margin-top:10px"><table><thead><tr><th>الملف</th><th>الحالة</th><th></th></tr></thead><tbody id="dlRows"></tbody></table></div>
+    </div>
     <div class="pane" id="pHis"><div id="hist" class="mut">—</div></div>
   </div>
 </div>
@@ -126,12 +144,12 @@ const H=()=>({"Content-Type":"application/json","X-Admin-Password":$("pw").value
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let acct="usd",csvText=null,cur=null,poll=null,result=null;
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.p));
-function tab(p){document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.p===p));document.querySelectorAll(".pane").forEach(x=>x.classList.toggle("on",x.id===p));if(p==="pChart"&&result)drawCharts(false);if(p==="pHis")loadHist();}
+function tab(p){document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.p===p));document.querySelectorAll(".pane").forEach(x=>x.classList.toggle("on",x.id===p));if(p==="pChart"&&result)drawCharts(false);if(p==="pHis")loadHist();if(p==="pDl")loadDl();}
 function setAcct(a){acct=a;$("aUsd").classList.toggle("on",a==="usd");$("aCent").classList.toggle("on",a==="cent");
   $("aHint").textContent=a==="cent"?"حساب سنتي: الرصيد والأرباح بالسنت (100 سنت = 1 دولار). مثلاً رصيد 5000 = 50$.":"الرصيد والأرباح بالدولار.";
   if(a==="cent"&&+$("bal").value===1000)$("bal").value=5000;if(a==="usd"&&+$("bal").value===5000)$("bal").value=1000;}
 $("aUsd").onclick=()=>setAcct("usd");$("aCent").onclick=()=>setAcct("cent");
-$("src").onchange=()=>{const c=$("src").value==="csv";$("csvBox").style.display=c?"block":"none";$("brk").style.display=c?"none":"block";};
+$("src").onchange=()=>{const v=$("src").value;$("csvBox").style.display=v==="csv"?"block":"none";$("brk").style.display=v==="broker"?"block":"none";$("savedBox").style.display=v==="saved"?"block":"none";if(v==="saved")loadDl();};
 $("csv").onchange=async e=>{const f=e.target.files[0];if(!f)return;csvText=await f.text();$("csvInfo").textContent=f.name+" · "+(csvText.split("\n").length-1)+" سطر";};
 $("code").addEventListener("keydown",e=>{if(e.key==="Tab"){e.preventDefault();const t=e.target,s=t.selectionStart;t.value=t.value.slice(0,s)+"    "+t.value.slice(t.selectionEnd);t.selectionStart=t.selectionEnd=s+4;}});
 $("tpl").onclick=ev=>{ev.preventDefault();$("code").value=`import time
@@ -163,10 +181,11 @@ $("run").onclick=async()=>{
   const [code,masked]=mask($("code").value);
   if(!code.trim()){$("msg").textContent="الصق الكود أولاً";return;}
   if($("src").value==="csv"&&!csvText){$("msg").textContent="اختر ملف CSV";return;}
+  if($("src").value==="saved"&&!$("savedSel").value){$("msg").textContent="لا يوجد ملف محفوظ: حمّل شموع 1د أولاً";return;}
   $("run").disabled=true;$("msg").textContent=masked?("تم مسح "+masked+" مفتاح/كلمة مرور من الكود"):"";
   $("errBox").innerHTML="";$("idle").style.display="none";$("runBox").style.display="block";result=null;tab("pRun");
   $("pg").style.width="2%";$("stTxt").textContent="جاري الإرسال…";$("liveLog").textContent="";
-  const body={code,account_type:acct,balance:+$("bal").value,spread:$("spr").value,contract:+$("con").value,min_lot:+$("mnl").value,leverage:+$("lev").value,symbol_data:$("sym").value,days:+$("days").value,warmup_bars:+$("warm").value,csv:$("src").value==="csv"?csvText:null};
+  const body={code,account_type:acct,balance:+$("bal").value,spread:$("spr").value,contract:+$("con").value,min_lot:+$("mnl").value,leverage:+$("lev").value,symbol_data:$("sym").value,days:+$("days").value,warmup_bars:+$("warm").value,csv:$("src").value==="csv"?csvText:null,saved_file:$("src").value==="saved"?$("savedSel").value:null};
   try{const r=await fetch("/api/backtest/run",{method:"POST",headers:H(),body:JSON.stringify(body)});const j=await r.json();
     if(!r.ok||j.error){fail(j.error||"فشل");return;}cur=j.id;poll=setInterval(tick,700);tick();}catch(e){fail(String(e));}
 };
@@ -256,6 +275,24 @@ document.querySelector('[data-p="pChart"]').addEventListener("click",()=>setTime
 async function loadHist(){try{const j=await (await fetch("/api/backtest/history",{headers:H()})).json();
   $("hist").innerHTML=(j.jobs||[]).map(x=>`<div class="hist" data-id="${esc(x.id)}"><span>${esc(x.id)}</span><span class="${(x.net||0)>=0?"ok":"bad"}">${x.state==="done"?(fmt(x.net)+" "+(x.currency||"")+" · "+x.trades+" صفقة · "+x.win_rate+"%"):esc(x.error||x.state)}</span></div>`).join("")||"لا اختبارات سابقة";
   document.querySelectorAll(".hist").forEach(e=>e.onclick=async()=>{const d=await (await fetch("/api/backtest/"+e.dataset.id,{headers:H()})).json();if(d.state==="done")finish(d);});}catch(e){$("hist").textContent="تعذّر التحميل (كلمة المرور؟)";}}
+
+let dlPoll=null;
+async function loadDl(){
+  try{const r=await fetch("/api/history/status",{headers:H()});if(!r.ok){$("dlMsg").textContent="كلمة المرور غير صحيحة";return;}const d=await r.json();
+    const jobs=Object.entries(d.jobs||{}),files=d.files||[];
+    const rows=files.map(f=>{const key=Object.keys(d.jobs||{}).find(k=>{const [s,i]=k.split("|");return (s.replace(/[^A-Za-z0-9_.-]/g,"_")+"_"+i+".csv")===f;});const j=key?d.jobs[key]:null;
+      return `<tr><td dir="ltr" style="text-align:left">${esc(f)}</td><td>${j?(j.status==="done"?`<span class="ok">تم · ${j.rows} شمعة</span>`:j.status==="running"?`<span class="mut">جاري… ${j.rows||0}</span>`:`<span class="bad">${esc(j.error||j.status)}</span>`):"محفوظ"}</td><td><a href="#" data-f="${esc(f)}">تنزيل</a></td></tr>`;}).join("");
+    $("dlRows").innerHTML=rows||'<tr><td colspan="3" class="mut">لا ملفات بعد</td></tr>';
+    document.querySelectorAll("#dlRows a").forEach(a=>a.onclick=e=>{e.preventDefault();dlFile("/api/history/file/"+a.dataset.f,a.dataset.f);});
+    const m1=files.filter(f=>/_1m\.csv$/.test(f));$("savedSel").innerHTML=m1.map(f=>`<option>${esc(f)}</option>`).join("");$("savedInfo").textContent=m1.length?"":"لا يوجد ملف 1د: حمّل شموع الدقيقة أولاً من تبويب «تحميل الشموع».";
+    if(d.running&&!dlPoll)dlPoll=setInterval(loadDl,2500);if(!d.running&&dlPoll){clearInterval(dlPoll);dlPoll=null;$("dlMsg").textContent="انتهى التحميل";}
+  }catch(e){}}
+async function dlFile(url,name){const r=await fetch(url,{headers:H()});if(!r.ok){$("dlMsg").textContent="تعذّر التنزيل";return;}const b=await r.blob(),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();}
+$("dlZip").onclick=()=>dlFile("/api/history/zip","history.zip");
+$("dlGo").onclick=async()=>{const tfs=[...document.querySelectorAll("#dlTf input:checked")].map(x=>x.value);if(!tfs.length){$("dlMsg").textContent="اختر فريماً واحداً على الأقل";return;}
+  const symbols=$("dlSym").value.split(/[,،\s]+/).filter(Boolean);if(!symbols.length){$("dlMsg").textContent="اكتب اسم رمز";return;}
+  $("dlMsg").textContent="جاري البدء…";const r=await fetch("/api/history/start",{method:"POST",headers:H(),body:JSON.stringify({symbols,intervals:tfs,days:+$("dlDays").value})});const j=await r.json();
+  $("dlMsg").textContent=j.error?("✗ "+j.error):"بدأ التحميل… يمكنك البقاء في هذه الصفحة";if(!j.error)loadDl();};
 </script>
 </body>
 </html>

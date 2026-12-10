@@ -184,7 +184,7 @@ def lots_for_risk(spec, risk_money: float, sl_distance: float) -> float:
 
 
 TA_CANDLE_TF = {"1m": "M1", "1h": "H1", "1d": "D1"}
-INTERVAL_SEC = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "1d": 86400, "1w": 604800, "1mo": 2592000}
+INTERVAL_SEC = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800, "1mo": 2592000}
 
 
 def _ts_any(value):

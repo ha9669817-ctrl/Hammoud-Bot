@@ -27,26 +27,27 @@ def _status(job, **kw):
     _w(job / "status.json", kw)
 
 
-def fetch_m1(executor, symbol, days, job, deadline_s=240):
-    """يجلب شموع M1 بنوافذ متتالية للخلف (1000 شمعة لكل طلب). يعيد (rows, ملاحظة)."""
-    end = datetime.now(timezone.utc)
-    start = end - timedelta(days=days)
-    rows, cur, t_start, empty = {}, end, time.time(), 0
-    while cur > start and time.time() - t_start < deadline_s:
-        win = timedelta(minutes=1000)
-        got = executor.candles_between(symbol, "M1", cur - win, cur, 1000)
-        if got:
-            for r in got:
-                rows[r[0]] = r
-            empty = 0
-        else:
-            empty += 1
-            if empty >= 6:       # عطلة طويلة أو لا بيانات أقدم
-                break
-        cur -= win
-        _status(job, state="fetching", message=f"جلب الشموع: {len(rows)} شمعة", progress=min(0.99, 1 - (cur - start) / (end - start)))
-    out = sorted(rows.values())
-    return [r for r in out if r[0] >= start.timestamp()]
+def fetch_m1(client, symbol, days, job, path):
+    """يسحب شموع M1 بنفس دالة السحب المجرّبة في history.py (تكمل بعد سقف الخادم) ويكتبها مباشرة إلى path."""
+    import pandas as pd
+
+    import history
+    end = pd.Timestamp.now(tz="UTC").floor("min")
+    start = end - pd.Timedelta(days=days)
+    n = {"rows": 0}
+    t0 = time.time()
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["time", "open", "high", "low", "close"])
+
+        def sink(batch):
+            for t, o, h, l, c, v in batch:
+                w.writerow([t.timestamp(), o, h, l, c])
+            n["rows"] += len(batch)
+            _status(job, state="fetching", message=f"جلب الشموع: {n['rows']} شمعة", progress=0.0)
+
+        history.fetch_candles_span(client, symbol, "1m", start, end, sink, alive=lambda: time.time() - t0 < 600)
+    return n["rows"]
 
 
 def write_csv(path, rows):
@@ -56,14 +57,14 @@ def write_csv(path, rows):
         w.writerows(rows)
 
 
-def start(base, code, cfg, csv_text=None, executor=None):
+def start(base, code, cfg, csv_text=None, client=None, csv_path=None):
     """يبدأ مهمة جديدة ويعيد معرّفها. مهمة واحدة نشطة في كل مرة."""
     if len(code) > MAX_CODE:
         raise ValueError("الكود كبير جداً")
     if csv_text is not None and len(csv_text) > MAX_CSV:
         raise ValueError("ملف CSV كبير جداً (الحد 25MB)")
-    if csv_text is None and executor is None:
-        raise ValueError("لا مصدر بيانات: ابدأ البوت أولاً أو ارفع CSV")
+    if csv_text is None and csv_path is None and client is None:
+        raise ValueError("الوسيط غير مضبوط: أضف بيانات الحساب في Render أو ارفع CSV")
     with _LOCK:
         if _ACTIVE["id"] and _alive(_ACTIVE["id"]):
             raise ValueError("يوجد اختبار يعمل الآن، انتظر انتهاءه")
@@ -74,7 +75,7 @@ def start(base, code, cfg, csv_text=None, executor=None):
         _w(job / "job.json", cfg)
         _status(job, state="queued", message="في الانتظار", progress=0)
         _ACTIVE["id"] = jid
-        _THREADS[jid] = threading.Thread(target=_run, args=(job, cfg, csv_text, executor), daemon=True)
+        _THREADS[jid] = threading.Thread(target=_run, args=(job, cfg, csv_text, client, csv_path), daemon=True)
         _THREADS[jid].start()
     _cleanup(Path(base))
     return jid
@@ -88,15 +89,16 @@ def _alive(jid):
     return bool(t and t.is_alive())
 
 
-def _run(job, cfg, csv_text, executor):
+def _run(job, cfg, csv_text, client, csv_path):
     try:
         if csv_text is not None:
             (job / "data.csv").write_text(csv_text, encoding="utf-8")
+        elif csv_path is not None:
+            shutil.copy(csv_path, job / "data.csv")
         else:
-            rows = fetch_m1(executor, cfg["symbol_data"], int(cfg["days"]), job)
-            if len(rows) < 500:
-                raise RuntimeError(f"الوسيط أعاد {len(rows)} شمعة فقط؛ ارفع ملف CSV أو قلّل المدة")
-            write_csv(job / "data.csv", rows)
+            n = fetch_m1(client, cfg["symbol_data"], int(cfg["days"]), job, job / "data.csv")
+            if n < 500:
+                raise RuntimeError(f"الوسيط أعاد {n} شمعة فقط (تحقق من اسم الرمز {cfg['symbol_data']})؛ ارفع CSV أو قلّل المدة")
         _status(job, state="running", message="يعمل الاختبار", progress=0)
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONHASHSEED": "0"}      # بلا أسرار الخادم
         proc = subprocess.Popen([sys.executable, "-I", str(RUNNER), str(job)], cwd=str(job), env=env,

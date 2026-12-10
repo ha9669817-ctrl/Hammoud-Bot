@@ -126,3 +126,16 @@ def test_app_endpoint_validates_and_runs_end_to_end(tmp_path, monkeypatch):
     assert d["state"] == "done" and d["stats"]["currency"] == "USC" and d["stats"]["trades"] == 1
     assert c.get(f"/api/backtest/{jid}").status_code == 401
     assert any(j["id"] == jid for j in c.get("/api/backtest/history", headers=H).get_json()["jobs"])
+
+
+def test_position_symbol_follows_bot_symbol_and_history_timeframes_extended():
+    import history
+    from backtest.runner import install_shim
+    e = Engine(market(), 50, "usd", 1000.0, spread=0.0, symbol="XAUUSD")
+    install_shim(e)
+    import tickerall
+    api = tickerall.Tickerall(api_key="x")
+    api.candles.get(account_id="BT-1", symbol="XAUUSD.c", count=3, timeframe="M1")
+    api.orders.place(account_id="BT-1", type="market", symbol="XAUUSD.c", side="BUY", volume=0.01)
+    assert [p.symbol for p in api.accounts.get("BT-1").positions] == ["XAUUSD.c"]
+    assert {"1m", "30m", "4h"} <= set(history.HIST_TF)
