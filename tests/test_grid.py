@@ -1,0 +1,185 @@
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from grid import logic as G  # noqa: E402
+from grid.bot import GridBot  # noqa: E402
+from scalper.journal import Journal  # noqa: E402
+
+
+# ---------------- المنطق ----------------
+def test_bollinger_and_atr_basic():
+    closes = [100.0] * 19 + [110.0]
+    up, mid, lo = G.bollinger(closes)
+    assert mid == pytest.approx(100.5) and up > mid > lo
+    assert G.atr([2.0] * 30, [1.0] * 30, [1.5] * 30) == pytest.approx(1.0)
+    assert G.atr([1.0], [1.0], [1.0]) == 0.0
+
+
+def test_classify_trend_four_states():
+    up = [100 + i * 0.1 for i in range(250)]
+    dn = [200 - i * 0.1 for i in range(250)]
+    assert G.classify_trend(up, up[-60:]) == "UP"
+    assert G.classify_trend(dn, dn[-60:]) == "DOWN"
+    assert G.classify_trend(up[:100], up[-60:]) is None
+    h1_up_but_falling = up[:240] + [up[239] - 0.5 * k for k in range(1, 11)]       # فوق EMA200 لكن MACD سلبي
+    assert G.classify_trend(h1_up_but_falling, dn[-60:]) == "EARLY_DOWN"
+
+
+def test_entry_signal_buy_sell_and_none():
+    side, sl, tp = G.entry_signal(95.0, 110.0, 100.0, 96.0, "UP", 0.0, 0.0, 2.0, 94.0, 105.0)
+    assert side == "buy" and sl == pytest.approx(93.0) and tp == 100.0
+    side, sl, tp = G.entry_signal(112.0, 110.0, 100.0, 96.0, "DOWN", 0.0, 0.0, 2.0, 94.0, 111.0)
+    assert side == "sell" and sl == pytest.approx(112.0) and tp == 100.0
+    assert G.entry_signal(95.0, 110.0, 100.0, 96.0, "DOWN", 0.0, 0.1, 2.0, 94.0, 105.0)[0] is None   # ترند هابط بلا إرهاق
+
+
+def test_grid_add_and_lots():
+    assert G.grid_add("buy", [100.0], 97.9) == 2 and G.grid_add("buy", [100.0], 98.5) is None
+    assert G.grid_add("sell", [100.0, 102.0], 104.1) == 3
+    assert G.grid_add("buy", [1, 2, 3, 4], 0) is None                      # بلغ الحد الأقصى
+    assert [G.grid_lot(0.05, n) for n in (1, 2, 3)] == [0.05, 0.07, 0.1]
+
+
+def test_trail_stop_price_steps_and_direction():
+    assert G.trail_stop_price("buy", 100.0, 0.05, 140.0, 0.0) is None
+    new = G.trail_stop_price("buy", 100.0, 0.05, 160.0, 99.0)             # يقفل 50 سنت = 0.5$ على 0.05 لوت = 0.1 سعر
+    assert new == pytest.approx(100.1)
+    assert G.trail_stop_price("sell", 100.0, 0.05, 160.0, 0.0) == pytest.approx(99.9)
+
+
+def test_basket_action():
+    P = lambda s, p: {"side": s, "profit": p}      # noqa: E731
+    assert G.basket_action([P("buy", 300), P("buy", 250)], 90, 100) == "tp"
+    assert G.basket_action([P("buy", 50), P("sell", -400)], 101, 100) == "buys"
+    assert G.basket_action([P("sell", 50)], 99, 100) == "sells"
+    assert G.basket_action([P("buy", -10)], 101, 100) is None and G.basket_action([], 1, 1) is None
+
+
+# ---------------- البوت ----------------
+class Store:
+    def __init__(self):
+        self.d = {}
+
+    def meta_get(self, k, default=None):
+        return self.d.get(k, default)
+
+    def meta_set(self, k, v):
+        self.d[k] = v
+
+
+class FakeClient:
+    def __init__(self, ex): self.ex = ex
+    def account_info(self): return {"balance": self.ex.balance, "equity": self.ex.equity, "currency": "USD"}
+
+
+class FakeEx:
+    symbol = "XAUUSDm"
+
+    def __init__(self):
+        self.balance = self.equity = 50.0
+        self.client = FakeClient(self)
+        self.pos, self.placed, self.closed, self.modified, self.n = [], [], [], [], 0
+        self.rows = {}
+
+    def positions_raw(self): return list(self.pos)
+    def price_digits(self, s): return 2
+    def candle_rows(self, tf, count, symbol=None): return self.rows[tf][-count:]
+
+    def place_sized(self, symbol, side, lots, sl, tp=None):
+        self.n += 1
+        self.placed.append((side, lots, sl, tp))
+        self.pos.append({"ticket": 500 + self.n, "symbol": symbol, "side": side, "volume": lots, "openPrice": 100.0, "stopLoss": sl, "profit": 0.0})
+        return 500 + self.n
+
+    def close_position(self, ticket):
+        self.closed.append(ticket)
+        self.pos = [p for p in self.pos if p["ticket"] != ticket]
+
+    def modify_sl(self, ticket, sl): self.modified.append((ticket, sl))
+
+
+def _m5_dip(n=60):
+    """هدوء ثم هبوط حاد في الشمعة الأخيرة تحت الحد السفلي لبولينجر دون أن تكون شاذة."""
+    rows = []
+    for i in range(n):
+        c = 100.0 + (0.2 if i % 2 else -0.2)
+        rows.append((1_700_000_000 + i * 300, c, c + 0.5, c - 0.5, c))
+    rows[-1] = (rows[-1][0], 100.0, 100.3, 98.3, 98.5)
+    return rows
+
+
+@pytest.fixture
+def env(tmp_path):
+    ex, st, clock, on = FakeEx(), Store(), {"t": 1_700_100_000.0}, {"v": True}
+    ex.rows["M5"] = _m5_dip()
+    ex.rows["H1"] = [(i, 1, 1, 1, 100.0 + i * 0.1) for i in range(250)]
+    ex.rows["M15"] = [(i, 1, 1, 1, 100.0 + i * 0.1) for i in range(250)]
+    bot = GridBot(ex, Journal(tmp_path), st, lambda: on["v"], now=lambda: clock["t"])
+    return ex, st, bot, clock, on
+
+
+def _step(clock, bot, dt=5):
+    clock["t"] += dt
+    bot.tick()
+
+
+def test_entry_buy_on_lower_band_with_uptrend(env):
+    ex, st, bot, clock, on = env
+    _step(clock, bot)
+    assert ex.placed and ex.placed[0][0] == "buy" and ex.placed[0][1] == 0.05
+    assert ex.placed[0][2] < 98.3 and ex.placed[0][3] > 98.5               # وقف تحت القاع وهدف عند المتوسط
+    assert bot.tickets == {"501"} and st.d["grid_state"]["tickets"] == ["501"]
+
+
+def test_disabled_bot_opens_nothing_but_manages_existing(env):
+    ex, st, bot, clock, on = env
+    on["v"] = False
+    _step(clock, bot)
+    assert ex.placed == []
+    on["v"] = True
+    _step(clock, bot)
+    on["v"] = False
+    ex.pos[0]["profit"] = 6.0                                              # 6$ = 600 سنت ≥ هدف السلة 500
+    ex.rows["M5"][-1] = (ex.rows["M5"][-1][0], 100.0, 100.3, 99.9, 100.1)   # شمعة عادية
+    _step(clock, bot)
+    assert ex.closed == [501]                                              # أُغلقت صفقته رغم الإيقاف
+
+
+def test_usd_account_converts_profit_to_cents_and_trails(env):
+    ex, st, bot, clock, on = env
+    _step(clock, bot)
+    ex.rows["M5"][-1] = (ex.rows["M5"][-1][0], 100.0, 100.3, 99.9, 100.1)
+    ex.pos[0]["profit"] = 1.6                                              # 1.6$ = 160 سنت ≥ 150 ← تريلينغ
+    _step(clock, bot)
+    assert ex.modified and ex.modified[0][0] == 501 and ex.modified[0][1] == pytest.approx(100.1)
+
+
+def test_drawdown_breaker_closes_all_and_starts_cooldown(env):
+    ex, st, bot, clock, on = env
+    _step(clock, bot)
+    ex.equity = 30.0                                                       # هبوط 40% عن القمة 50 ≥ 25%
+    _step(clock, bot)
+    assert ex.closed == [501] and bot.cooldown_until > clock["t"]
+    ex.rows["M5"] = _m5_dip()
+    _step(clock, bot)
+    assert len(ex.placed) == 1                                             # لا دخول أثناء التهدئة
+
+
+def test_ignores_foreign_positions_and_records_closed_result(env):
+    ex, st, bot, clock, on = env
+    ex.pos.append({"ticket": 999, "symbol": "XAUUSDm", "side": "sell", "volume": 0.01, "openPrice": 90.0, "profit": -50.0})
+    ex.rows["M5"][-1] = (ex.rows["M5"][-1][0], 100.0, 100.3, 99.9, 100.1)
+    _step(clock, bot)
+    assert ex.placed == [] and bot.tickets == set()                        # صفقة بوت آخر لا تُدار
+    ex.rows["M5"] = _m5_dip()
+    _step(clock, bot)
+    assert bot.tickets == {"501"}
+    ex.pos = [p for p in ex.pos if p["ticket"] == 999]                     # أُغلقت صفقتنا (وقف/هدف)
+    _step(clock, bot)
+    assert bot.tickets == {"501"} and len(ex.placed) == 1                  # غياب واحد لا يكفي ولا دخول مكرر
+    ex.rows["M5"][-1] = (ex.rows["M5"][-1][0], 100.0, 100.3, 99.9, 100.1)
+    _step(clock, bot)
+    assert bot.tickets == set() and bot.view()["wins"] + bot.view()["losses"] == 1

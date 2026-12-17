@@ -51,6 +51,14 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;b
   <div class="mut" id="err"></div>
 </div>
 
+<div class="card" id="gCard"><h2>بوت ثانٍ: الشبكة الاستراتيجية <span class="tag" id="gTag">متوقف</span></h2>
+  <div class="mut">بولنجر M5 + فلتر اتجاه H1 · شبكة مضاعفة ×1.4 حتى 4 مستويات · قيم الكود بالسنت (100 سنت = 1$) وتتحوّل تلقائياً للحساب الدولاري. تشغيله يوقف بوت التقاطع، وتشغيل التقاطع يوقفه.</div>
+  <div class="row" style="margin:8px 0"><button id="gOn">تشغيل الشبكة</button><button id="gOff" class="off">إيقاف</button></div>
+  <div class="grid" id="gInfo"></div>
+  <div class="mut" id="gDec" style="margin-top:6px"></div><div class="bad mut" id="gErr"></div>
+  <div id="gPos"></div><div id="gEv" style="margin-top:8px"></div>
+</div>
+
 <div class="card"><h2>الرموز</h2><div class="grid" id="syms"></div></div>
 
 <div class="card"><h2>آخر الصفقات</h2>
@@ -77,6 +85,8 @@ async function post(path,body){
 }
 $("bOn").onclick=()=>post("/api/bot/toggle",{on:true});
 $("bOff").onclick=()=>post("/api/bot/toggle",{on:false});
+$("gOn").onclick=()=>post("/api/grid/toggle",{on:true});
+$("gOff").onclick=()=>post("/api/grid/toggle",{on:false});
 $("frSel").onchange=()=>post("/api/bot/frame",{frame:$("frSel").value});
 $("bReset").onclick=()=>post("/api/bot/reset-frames");
 function evText(e){
@@ -112,6 +122,15 @@ async function load(){
   $("trades").innerHTML=(s.trades||[]).map(t=>`<tr><td>${esc(t.symbol)}</td><td>${t.side==="buy"?"شراء":"بيع"}</td><td>${esc(t.tf)}</td><td class="${t.profit>0?"ok":"bad"}">${t.profit}$${t.src==="estimate"?" ~":""}</td><td>${esc(t.next_tf)}</td></tr>`).join("");
   $("noTrades").style.display=(s.trades||[]).length?"none":"block";
   $("events").innerHTML=(s.events||[]).slice(0,40).map(e=>`<div class="ev"><span><b>${esc(AR[e.event]||e.event)}</b> ${esc(evText(e).replace(AR[e.event]||e.event,""))}</span><span class="mut">${esc((e.at||"").slice(11,19))}</span></div>`).join("")||'<div class="mut">—</div>';
+  const g=s.grid;
+  $("gTag").textContent=s.grid_on?"يعمل":"متوقف";$("gTag").style.color=s.grid_on?"var(--ok)":"";
+  if(g){const st=g;
+    const cell=(k,v)=>`<div><div class="mut">${k}</div><div style="font-weight:600">${v}</div></div>`;
+    $("gInfo").innerHTML=cell("اتجاه H1",esc(g.trend||"—"))+cell("اللوت الأساسي",g.base_lot)+cell("ربح السلة",st.basket!=null?Number(st.basket).toFixed(2):"—")+cell("التراجع",st.dd!=null?Number(st.dd).toFixed(1)+"%":"—")+cell("ربح/خسارة",g.wins+" / "+g.losses)+cell("صافي تقديري",Number(g.pnl||0).toFixed(2)+"$")+(g.cooldown?cell("تهدئة",g.cooldown+"ث"):"");
+    $("gDec").textContent=st.decision||"";$("gErr").textContent=(st.error||g.error||"");
+    $("gPos").innerHTML=(st.positions||[]).map(p=>`<div class="ev"><span>${p.side==="buy"?"شراء":"بيع"} ${p.vol} @${p.entry}</span><span class="${p.profit>=0?"ok":"bad"}">${Number(p.profit).toFixed(2)}</span></div>`).join("");
+  }
+  $("gEv").innerHTML=(s.grid_events||[]).slice(0,10).map(e=>`<div class="ev"><span><b>${esc(e.event)}</b> ${esc(e.side||"")} ${esc(e.lots||e.lot||"")}</span><span class="mut">${esc((e.at||"").slice(11,19))}</span></div>`).join("");
   const c=s.settings;
   if(c&&document.activeElement!==$("frSel"))$("frSel").value=c.frame_mode||"auto";
   $("cfg").textContent=c?`مخاطرة ${c.risk_pct}% من الرصيد لكل صفقة · ${c.structure?'وقف وهدف من القمم والقيعان':('وقف '+c.sl_atr+'×ATR')} · وقف ${c.trail==='dollar'?('متحرك: عند ربح '+c.trail_act+'$ (على أقل لوت) يلاحق بفارق '+c.trail_gap+'$'):(c.trail==='gap'?'الفجوة (1R تأمين، 2R ملاحقة بفارق 1R)':'نسبة من الربح')} · سقف الهدف ${c.rr}R · دخول ${c.early?'مبكر (قبل إغلاق الشمعة)':'عند إغلاق الشمعة'} · ${c.hold_bars?('الصفقة الراكدة تُغلق بعد '+c.hold_bars+' شموع'):'بلا حد زمني'} · الفريمات ${c.frames} · SMA ${c.fast}/${c.slow}`:"—";

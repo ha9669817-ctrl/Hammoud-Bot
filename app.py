@@ -10,6 +10,7 @@ from flask import Flask, Response, jsonify, request
 
 import history
 from backtest import jobs as bt_jobs
+from grid.bot import GridBot
 from broker import SignalExecutor, make_client
 from persist import Persist
 from scalper.bot import Scalper
@@ -29,13 +30,17 @@ NEW_ERR = {"scalper", "trail", "close", "closed_profit"}
 app = Flask(__name__)
 store = Store(DB_PATH)
 
-SB = {"bot": None, "error": None, "persist": None, "stage": "لم يبدأ", "thread": None, "alive": False, "last_tick": None, "loop_error": None}
+SB = {"bot": None, "grid": None, "error": None, "persist": None, "stage": "لم يبدأ", "thread": None, "alive": False, "last_tick": None, "loop_error": None}
 RESTORE_WAIT_S = 20   # أقصى انتظار لاستعادة السجل من GitHub؛ بعده يبدأ البوت بدونها
 _BOOT_LOCK = threading.Lock()
 
 
 def is_on() -> bool:
     return bool(store.meta_get("scalper_on", False))
+
+
+def grid_on() -> bool:
+    return bool(store.meta_get("grid_on", False))
 
 
 DEFAULT_OFF = {"EURUSDm"}      # معطّل افتراضياً (أضعف رموز الاختبار)؛ يُشغَّل من الصفحة
@@ -91,6 +96,14 @@ def _loop(bot):
     while True:
         wait = TICK_S
         try:
+            g = SB.get("grid")
+            if g is not None:
+                try:
+                    g.tick()
+                except Exception as e:      # فشل الشبكة لا يوقف بوت التقاطع
+                    SB["grid_error"] = f"{type(e).__name__}: {str(e)[:160]}"
+                else:
+                    SB["grid_error"] = None
             bot.tick()
             SB.update(last_tick=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), loop_error=None)
         except Exception as e:
@@ -129,6 +142,12 @@ def boot():
                           trail_act_usd=_env_float("TRAIL_ACT_USD", 6.0), trail_gap_usd=_env_float("TRAIL_GAP_USD", 3.0),
                           early_entry=(os.getenv("EARLY_ENTRY", "1") != "0"),
                           structure=(os.getenv("STRUCTURE_STOPS", "1") != "0"))
+            try:
+                SB["grid"] = GridBot(executor, bot.j, store, grid_on, symbol=(os.getenv("GRID_SYMBOL") or None),
+                                     base_lot=_env_float("GRID_BASE_LOT", 0.05),
+                                     usc_mult=({"usd": 100.0, "cent": 1.0}.get((os.getenv("GRID_ACCOUNT") or "").lower())))
+            except Exception as e:           # فشل الشبكة لا يمنع بوت التقاطع
+                SB["grid_error"] = f"{type(e).__name__}: {str(e)[:160]}"
             threading.Thread(target=_loop, args=(bot,), daemon=True).start()
             SB.update(bot=bot, error=None, stage="تعمل")
             _log("اكتمل التشغيل")
@@ -286,7 +305,12 @@ def state():
         "version": (os.getenv("RENDER_GIT_COMMIT") or "")[:7] or "محلي",
         "events": [e for e in (bot.j.read("events.jsonl", last=400) if bot else [])
                    if e.get("v") == 2 and (e.get("event") in NEW_EVENTS or (e.get("event") == "error" and e.get("where") in NEW_ERR))][-100:][::-1],
-        "trades": bot.j.read("trades.jsonl", last=30)[::-1] if bot else [],
+        "trades": [t for t in (bot.j.read("trades.jsonl", last=60) if bot else []) if t.get("bot") != "grid"][-30:][::-1],
+        "grid_on": grid_on(),
+        "grid": (dict(SB["grid"].view(), error=SB.get("grid_error") or SB["grid"].state.get("error")) if SB.get("grid") else None),
+        "grid_events": [e for e in (bot.j.read("events.jsonl", last=400) if bot else [])
+                        if e.get("v") == 2 and (str(e.get("event", "")).startswith("grid_") or (e.get("event") == "error" and e.get("where") == "grid"))][-30:][::-1],
+        "grid_trades": [t for t in (bot.j.read("trades.jsonl", last=100) if bot else []) if t.get("bot") == "grid"][-15:][::-1],
     }
     return jsonify(out)
 
@@ -300,8 +324,23 @@ def toggle():
         return jsonify({"error": "SIGNALBOT_MODE ليس demo في Render: التنفيذ مقفل"}), 400
     store.meta_set("scalper_on", on)
     if on:
+        store.meta_set("grid_on", False)         # قفل متبادل: بوت واحد نشط
         boot()
-    return jsonify({"ok": True, "on": on, "boot_error": SB["error"]})
+    return jsonify({"ok": True, "on": on, "grid_on": grid_on(), "boot_error": SB["error"]})
+
+
+@app.post("/api/grid/toggle")
+def grid_toggle():
+    if not _authorized():
+        return _deny()
+    on = bool((request.get_json(silent=True) or {}).get("on"))
+    if on and os.getenv("SIGNALBOT_MODE", "").lower() != "demo":
+        return jsonify({"error": "SIGNALBOT_MODE ليس demo في Render: التنفيذ مقفل"}), 400
+    store.meta_set("grid_on", on)
+    if on:
+        store.meta_set("scalper_on", False)      # قفل متبادل: يتوقف بوت التقاطع عن الدخول (يكمل إدارة صفقته المفتوحة)
+        boot()
+    return jsonify({"ok": True, "grid_on": on, "on": is_on(), "boot_error": SB["error"]})
 
 
 @app.post("/api/bot/symbol")

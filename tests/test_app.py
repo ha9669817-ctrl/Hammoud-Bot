@@ -142,3 +142,16 @@ def test_frame_endpoint_validates_and_saves(client):
     assert r.status_code == 200 and r.get_json()["frame"] == "H1"
     r = client.post("/api/bot/frame", json={"frame": "H1"})
     assert r.status_code in (401, 403)
+
+
+def test_grid_toggle_needs_password_and_demo_and_is_mutually_exclusive(client, monkeypatch):
+    assert client.post("/api/grid/toggle", json={"on": True}).status_code == 401
+    assert client.post("/api/grid/toggle", json={"on": True}, headers=H).status_code == 400
+    monkeypatch.setenv("SIGNALBOT_MODE", "demo")
+    import app as A
+    monkeypatch.setattr(A, "boot", lambda: None)
+    A.store.meta_set("scalper_on", True)
+    r = client.post("/api/grid/toggle", json={"on": True}, headers=H)
+    assert r.status_code == 200 and r.json["grid_on"] is True and r.json["on"] is False
+    r = client.post("/api/bot/toggle", json={"on": True}, headers=H)
+    assert r.json["on"] is True and r.json["grid_on"] is False
