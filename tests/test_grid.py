@@ -183,3 +183,10 @@ def test_ignores_foreign_positions_and_records_closed_result(env):
     ex.rows["M5"][-1] = (ex.rows["M5"][-1][0], 100.0, 100.3, 99.9, 100.1)
     _step(clock, bot)
     assert bot.tickets == set() and bot.view()["wins"] + bot.view()["losses"] == 1
+
+
+def test_lot_and_stop_distance_from_settings(env):
+    ex, st, bot, clock, on = env
+    assert bot.base_lot == 0.05 and bot._wide("buy", 100.0, 98.0) == 96.0
+    st.meta_set("grid_lot", 0.1); st.meta_set("grid_sl_mult", 3)
+    assert bot.base_lot == 0.1 and bot._wide("sell", 100.0, 102.0) == 106.0

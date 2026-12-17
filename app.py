@@ -329,6 +329,27 @@ def toggle():
     return jsonify({"ok": True, "on": on, "grid_on": grid_on(), "boot_error": SB["error"]})
 
 
+@app.post("/api/grid/settings")
+def grid_settings():
+    if not _authorized():
+        return _deny()
+    d = request.get_json(silent=True) or {}
+    try:
+        if d.get("lot") is not None:
+            lot = round(float(d["lot"]), 2)
+            if not 0.01 <= lot <= 5:
+                return jsonify({"error": "اللوت بين 0.01 و 5"}), 400
+            store.meta_set("grid_lot", lot)
+        if d.get("sl_mult") is not None:
+            m = float(d["sl_mult"])
+            if not 1 <= m <= 10:
+                return jsonify({"error": "مضاعف الوقف بين 1 و 10"}), 400
+            store.meta_set("grid_sl_mult", m)
+    except (TypeError, ValueError):
+        return jsonify({"error": "قيمة غير صحيحة"}), 400
+    return jsonify({"ok": True, "lot": store.meta_get("grid_lot", None), "sl_mult": store.meta_get("grid_sl_mult", None)})
+
+
 @app.post("/api/grid/toggle")
 def grid_toggle():
     if not _authorized():

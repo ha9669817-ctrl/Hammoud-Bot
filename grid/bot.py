@@ -31,7 +31,7 @@ class GridBot:
     def __init__(self, executor, journal, store, is_enabled, symbol=None, now=time.time, base_lot=G.BASE_LOT, usc_mult=None):
         self.ex, self.j, self.store, self.is_enabled, self.now = executor, journal, store, is_enabled, now
         self._symbol = symbol
-        self.base_lot = base_lot
+        self._lot0 = base_lot
         self._mult = usc_mult
         saved = store.meta_get("grid_state", None) or {}
         self.tickets = set(str(x) for x in saved.get("tickets", []))
@@ -42,6 +42,26 @@ class GridBot:
         self.last_profit = {str(k): float(v) for k, v in (saved.get("last_profit") or {}).items()}
         self.trend, self._trend_t, self._last, self._fail_until, self._miss = "NONE", 0.0, 0.0, 0.0, {}
         self.state = {"decision": "—", "error": None, "positions": [], "basket": 0.0, "dd": 0.0, "price": None, "bands": None}
+
+    @property
+    def base_lot(self):
+        v = self.store.meta_get("grid_lot", None)
+        try:
+            return round(float(v), 2) if v and float(v) > 0 else self._lot0
+        except (TypeError, ValueError):
+            return self._lot0
+
+    @property
+    def sl_mult(self):
+        try:
+            return min(10.0, max(1.0, float(self.store.meta_get("grid_sl_mult", None) or G.SL_WIDEN)))
+        except (TypeError, ValueError):
+            return G.SL_WIDEN
+
+    def _wide(self, side, price, sl):
+        """يبعد الوقف عن سعر الدخول × المعامل. الدخول والهدف لا يتغيران."""
+        d = abs(price - sl) * self.sl_mult
+        return price - d if side == "buy" else price + d
 
     # ---------- مساعدات ----------
     @property
@@ -213,7 +233,7 @@ class GridBot:
             side, sl, tp = G.entry_signal(price, upper, sma, lower, self.trend, macd_now, macd_prev, a, swing_low, swing_high)
             if side:
                 self.state["decision"] = f"دخول {side} @ {price:.2f}"
-                self._open(side, self.base_lot, sl, tp, "entry")
+                self._open(side, self.base_lot, self._wide(side, price, sl), tp, "entry")
             else:
                 self.state["decision"] = f"انتظار (الترند {self.trend})"
         else:
@@ -223,11 +243,11 @@ class GridBot:
             if lvl:
                 sl = (swing_low - a * 0.5) if side == "buy" else (swing_high + a * 0.5)
                 self.state["decision"] = f"تعزيز الشبكة المستوى {lvl}"
-                self._open(side, G.grid_lot(self.base_lot, lvl), sl, sma, "add")
+                self._open(side, G.grid_lot(self.base_lot, lvl), self._wide(side, price, sl), sma, "add")
             else:
                 self.state["decision"] = f"{len(same)} صفقة مفتوحة"
 
     def view(self):
         return {"name": self.NAME, "symbol": self.symbol, "trend": self.trend, "peak": round(self.peak, 2), "pnl": round(self.pnl, 1),
-                "wins": self.wins, "losses": self.losses, "base_lot": self.base_lot,
+                "wins": self.wins, "losses": self.losses, "base_lot": self.base_lot, "sl_mult": self.sl_mult,
                 "cooldown": max(0, int(self.cooldown_until - self.now())), **self.state}
