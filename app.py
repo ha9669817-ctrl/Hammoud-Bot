@@ -340,14 +340,9 @@ def grid_settings():
             if not 0.01 <= lot <= 5:
                 return jsonify({"error": "اللوت بين 0.01 و 5"}), 400
             store.meta_set("grid_lot", lot)
-        if d.get("sl_mult") is not None:
-            m = float(d["sl_mult"])
-            if not 1 <= m <= 10:
-                return jsonify({"error": "مضاعف الوقف بين 1 و 10"}), 400
-            store.meta_set("grid_sl_mult", m)
     except (TypeError, ValueError):
         return jsonify({"error": "قيمة غير صحيحة"}), 400
-    return jsonify({"ok": True, "lot": store.meta_get("grid_lot", None), "sl_mult": store.meta_get("grid_sl_mult", None)})
+    return jsonify({"ok": True, "lot": store.meta_get("grid_lot", None)})
 
 
 @app.post("/api/grid/toggle")

@@ -5,7 +5,6 @@ BB_PERIOD, BB_STD = 20, 2.0
 BASE_LOT, MARTINGALE_MULT, GRID_STEP_PRICE, MAX_LEVELS = 0.05, 1.4, 2.0, 4
 BASKET_TP_USC = 500.0
 MAX_DD_PCT, EMERGENCY_SL_PCT = 25.0, 40.0
-SL_WIDEN = 2.0   # مضاعف مسافة وقف الخسارة (الدخول والهدف ثابتان)
 SPIKE_MULT, ATR_PERIOD = 2.5, 14
 TRAILING_TRIGGER_USC, TRAILING_LOCK_STEP_USC, TRAILING_JUMP_USC = 150.0, 50.0, 100.0
 WHIPSAW_COOLDOWN_SEC = 600
@@ -69,6 +68,26 @@ def entry_signal(price, upper, sma, lower, trend, macd_now, macd_prev, a, swing_
         tp = sma if (price - sma) >= max(1.0, a * 0.8) else lower
         return "sell", swing_high + a * 0.5, tp
     return None, None, None
+
+
+def smart_stop(side, price, a, highs, lows, step=GRID_STEP_PRICE):
+    """وقف ذكي: خلف أقرب قاع/قمة مهمة (30 شمعة) + هامش ATR، ويغطي الشبكة كلها.
+    المسافة: لا تقل عن 2.5×ATR ولا عن 3 خطوات شبكة، ولا تزيد عن 6×ATR."""
+    sw_low, sw_high = min(lows[-30:]), max(highs[-30:])
+    base = (price - sw_low) if side == "buy" else (sw_high - price)
+    dist = max(base + a * 0.5, 2.5 * a, 3 * step + a * 0.5)
+    dist = min(dist, max(6 * a, 3 * step + a * 0.5))
+    return price - dist if side == "buy" else price + dist
+
+
+def levels_for_risk(base_lot, dist, balance_usd, budget_pct=40.0, step=GRID_STEP_PRICE, max_levels=MAX_LEVELS):
+    """أكبر عدد صفقات (1..4) بحيث خسارة الوقف المشترك لا تتجاوز budget_pct% من الرصيد."""
+    best = 1
+    for n in range(1, max_levels + 1):
+        loss = sum(grid_lot(base_lot, l) * (dist - (l - 1) * step) * 100 for l in range(1, n + 1))
+        if loss <= balance_usd * budget_pct / 100:
+            best = n
+    return best
 
 
 def grid_lot(base, level):

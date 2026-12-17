@@ -185,8 +185,18 @@ def test_ignores_foreign_positions_and_records_closed_result(env):
     assert bot.tickets == set() and bot.view()["wins"] + bot.view()["losses"] == 1
 
 
-def test_lot_and_stop_distance_from_settings(env):
+def test_lot_setting_and_smart_stop():
+    from grid import logic as G
+    hi, lo = [101.0] * 40, [99.0] * 40
+    sl = G.smart_stop("buy", 100.0, 0.5, hi, lo)
+    assert 100.0 - sl >= 6.25 and sl < 99.0                 # يغطي الشبكة (3 خطوات) وخلف القاع
+    assert G.smart_stop("sell", 100.0, 0.5, hi, lo) >= 106.25
+    assert G.levels_for_risk(0.05, 8.0, 48) == 1            # رصيد صغير: صفقة واحدة
+    assert G.levels_for_risk(0.05, 8.0, 5000) == 4
+
+
+def test_lot_setting_from_store(env):
     ex, st, bot, clock, on = env
-    assert bot.base_lot == 0.05 and bot._wide("buy", 100.0, 98.0) == 96.0
-    st.meta_set("grid_lot", 0.1); st.meta_set("grid_sl_mult", 3)
-    assert bot.base_lot == 0.1 and bot._wide("sell", 100.0, 102.0) == 106.0
+    assert bot.base_lot == 0.05
+    st.meta_set("grid_lot", 0.1)
+    assert bot.base_lot == 0.1
