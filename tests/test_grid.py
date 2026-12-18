@@ -210,3 +210,23 @@ def test_basket_tp_and_daily_target_settings(env):
     assert bot.basket_tp == 12 and bot.daily_target == 20
     pos = [{"side": "buy", "profit": 600.0}]
     assert G.basket_action(pos, 1.0, 9.0, 1200) is None and G.basket_action(pos, 1.0, 9.0) == "tp"
+
+
+def test_three_consecutive_losses_stop_only_that_bot(env):
+    ex, st, bot, clock, on = env
+    assert bot.own_on
+    for i in range(3):
+        bot.tickets.add(f"x{i}"); bot.last_profit[f"x{i}"] = -50.0
+        bot._closed(f"x{i}")
+    assert not bot.own_on and bot.streak == 0
+    st.meta_set(f"{bot.key}_enabled", True)
+    bot.tickets.add("w"); bot.last_profit["w"] = 40.0; bot._closed("w")
+    assert bot.own_on and bot.streak == 0
+
+
+def test_second_bot_has_own_state_and_atr_step(env):
+    from grid.bot import GridBot
+    ex, st, bot, clock, on = env
+    b2 = GridBot(ex, bot.j, st, lambda: True, symbol="US30m", key="grid2", step=None, now=lambda: clock["t"])
+    st.meta_set("grid2_lot", 0.3)
+    assert b2.base_lot == 0.3 and bot.base_lot != 0.3 and b2.fixed_step is None

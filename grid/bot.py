@@ -28,18 +28,21 @@ def _f(v):
 class GridBot:
     NAME = "الشبكة الاستراتيجية"
 
-    def __init__(self, executor, journal, store, is_enabled, symbol=None, now=time.time, base_lot=G.BASE_LOT, usc_mult=None):
+    def __init__(self, executor, journal, store, is_enabled, symbol=None, now=time.time, base_lot=G.BASE_LOT, usc_mult=None,
+                 key="grid", name=None, step=G.GRID_STEP_PRICE, max_loss_streak=3):
+        self.key, self.NAME, self.fixed_step, self.max_streak = key, name or self.NAME, step, max_loss_streak
         self.ex, self.j, self.store, self.is_enabled, self.now = executor, journal, store, is_enabled, now
         self._symbol = symbol
         self._lot0 = base_lot
         self._mult = usc_mult
-        saved = store.meta_get("grid_state", None) or {}
+        saved = store.meta_get(f"{key}_state", None) or {}
         self.tickets = set(str(x) for x in saved.get("tickets", []))
         self.peak = float(saved.get("peak") or 0.0)
         self.cooldown_until = float(saved.get("cooldown_until") or 0.0)
         self.pnl = float(saved.get("pnl") or 0.0)
         self.wins, self.losses = int(saved.get("wins") or 0), int(saved.get("losses") or 0)
         self.day, self.day_start = saved.get("day"), saved.get("day_start")
+        self.streak, self.step = int(saved.get("streak") or 0), float(saved.get("step") or self.fixed_step or 2.0)
         self.day_profit = 0.0
         self.cap = int(saved.get("cap") or G.MAX_LEVELS)
         self.last_profit = {str(k): float(v) for k, v in (saved.get("last_profit") or {}).items()}
@@ -55,15 +58,27 @@ class GridBot:
 
     @property
     def basket_tp(self):          # بالدولار
-        return self._setting("grid_basket_tp", G.BASKET_TP_USC / 100.0, 0.1, 100000)
+        return self._setting(f"{self.key}_basket_tp", G.BASKET_TP_USC / 100.0, 0.1, 100000)
 
     @property
     def daily_target(self):       # بالدولار، 0 = بلا هدف يومي
-        return self._setting("grid_daily_target", 0.0, 0, 100000)
+        return self._setting(f"{self.key}_daily_target", 0.0, 0, 100000)
+
+    @property
+    def own_on(self):
+        return self.store.meta_get(f"{self.key}_enabled", True) is not False
+
+    @property
+    def contract(self):
+        try:
+            v = float(self.ex.usd_per_price(self.symbol, 1.0))
+            return v if v > 0 else 100.0
+        except Exception:
+            return 100.0
 
     @property
     def base_lot(self):
-        v = self.store.meta_get("grid_lot", None)
+        v = self.store.meta_get(f"{self.key}_lot", None)
         try:
             return round(float(v), 2) if v and float(v) > 0 else self._lot0
         except (TypeError, ValueError):
@@ -83,10 +98,11 @@ class GridBot:
         return self._mult
 
     def _save(self):
-        self.store.meta_set("grid_state", {"tickets": sorted(self.tickets), "peak": self.peak, "cooldown_until": self.cooldown_until,
+        self.store.meta_set(f"{self.key}_state", {"tickets": sorted(self.tickets), "peak": self.peak, "cooldown_until": self.cooldown_until,
                                            "pnl": round(self.pnl, 2), "wins": self.wins, "losses": self.losses,
                                            "last_profit": self.last_profit, "cap": self.cap,
-                                           "day": self.day, "day_start": self.day_start})
+                                           "day": self.day, "day_start": self.day_start,
+                                           "streak": self.streak, "step": self.step})
 
     def _norm(self, p):
         side_raw = str(_pick(p, "side", "type", "direction") or "").lower()
@@ -115,8 +131,13 @@ class GridBot:
         pr = self.last_profit.pop(ticket, 0.0)
         self.pnl += pr
         self.wins, self.losses = self.wins + (pr > 0), self.losses + (pr <= 0)
+        self.streak = 0 if pr > 0 else self.streak + 1
+        if self.max_streak and self.streak >= self.max_streak:
+            self.store.meta_set(f"{self.key}_enabled", False)
+            self.j.event("grid_autostop", symbol=self.symbol, losses=self.streak)
+            self.streak = 0
         self.j.event("grid_result", ticket=ticket, profit_usc=round(pr, 1), src="estimate")
-        self.j.trade({"bot": "grid", "symbol": self.symbol, "ticket": ticket, "profit_usc": round(pr, 1), "src": "estimate"})
+        self.j.trade({"bot": "grid", "key": self.key, "symbol": self.symbol, "ticket": ticket, "profit_usc": round(pr, 1), "src": "estimate"})
         self._save()
 
     def _close(self, p, why):
@@ -148,7 +169,7 @@ class GridBot:
         if t - self._last < POLL_S:
             return
         self._last = t
-        enabled = self.is_enabled()
+        enabled = bool(self.is_enabled()) and self.own_on
         if not enabled and not self.tickets:
             self.state["decision"] = "متوقف"
             return
@@ -181,7 +202,7 @@ class GridBot:
 
         # 2) تريلينغ + حماية السلة الطارئة
         for p in poss:
-            new = G.trail_stop_price(p["side"], p["entry"], p["vol"], p["profit"], p["sl"])
+            new = G.trail_stop_price(p["side"], p["entry"], p["vol"], p["profit"], p["sl"], self.contract, self.step * 0.1)
             if new is not None:
                 try:
                     digits = self.ex.price_digits(self.symbol)
@@ -249,10 +270,12 @@ class GridBot:
             side, sl, tp = G.entry_signal(price, upper, sma, lower, self.trend, macd_now, macd_prev, a, swing_low, swing_high)
             if side:
                 self.state["decision"] = f"دخول {side} @ {price:.2f}"
-                sl = G.smart_stop(side, price, a, highs, lows)
+                if self.fixed_step is None:
+                    self.step = round(1.5 * a, 2)
+                sl = G.smart_stop(side, price, a, highs, lows, self.step)
                 info = self.ex.client.account_info()
                 bal = _f(info.get("balance")) / (1 if self.mult == 100 else 100)
-                self.cap = G.levels_for_risk(self.base_lot, abs(price - sl), bal)
+                self.cap = G.levels_for_risk(self.base_lot, abs(price - sl), bal, step=self.step, contract=self.contract)
                 self.state["decision"] += f" · وقف {abs(price - sl):.1f} · حتى {self.cap} صفقات"
                 self._open(side, self.base_lot, sl, tp, "entry")
             else:
@@ -260,9 +283,9 @@ class GridBot:
         else:
             side = poss[0]["side"]
             same = [p for p in poss if p["side"] == side]
-            lvl = G.grid_add(side, [p["entry"] for p in same], price, max_levels=self.cap)
+            lvl = G.grid_add(side, [p["entry"] for p in same], price, step=self.step, max_levels=self.cap)
             if lvl:
-                sl = next((p["sl"] for p in same if p["sl"]), 0) or G.smart_stop(side, price, a, highs, lows)
+                sl = next((p["sl"] for p in same if p["sl"]), 0) or G.smart_stop(side, price, a, highs, lows, self.step)
                 self.state["decision"] = f"تعزيز الشبكة المستوى {lvl}"
                 self._open(side, G.grid_lot(self.base_lot, lvl), sl, sma, "add")
             else:
@@ -270,5 +293,5 @@ class GridBot:
 
     def view(self):
         return {"name": self.NAME, "symbol": self.symbol, "trend": self.trend, "peak": round(self.peak, 2), "pnl": round(self.pnl, 1),
-                "wins": self.wins, "losses": self.losses, "base_lot": self.base_lot, "basket_tp": self.basket_tp, "daily_target": self.daily_target, "day_profit": self.day_profit, "cap": self.cap,
+                "wins": self.wins, "losses": self.losses, "key": self.key, "own_on": self.own_on, "streak": self.streak, "step": round(self.step, 2), "base_lot": self.base_lot, "basket_tp": self.basket_tp, "daily_target": self.daily_target, "day_profit": self.day_profit, "cap": self.cap,
                 "cooldown": max(0, int(self.cooldown_until - self.now())), **self.state}

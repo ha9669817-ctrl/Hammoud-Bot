@@ -30,7 +30,7 @@ NEW_ERR = {"scalper", "trail", "close", "closed_profit"}
 app = Flask(__name__)
 store = Store(DB_PATH)
 
-SB = {"bot": None, "grid": None, "error": None, "persist": None, "stage": "لم يبدأ", "thread": None, "alive": False, "last_tick": None, "loop_error": None}
+SB = {"bot": None, "grid": None, "grid2": None, "error": None, "persist": None, "stage": "لم يبدأ", "thread": None, "alive": False, "last_tick": None, "loop_error": None}
 RESTORE_WAIT_S = 20   # أقصى انتظار لاستعادة السجل من GitHub؛ بعده يبدأ البوت بدونها
 _BOOT_LOCK = threading.Lock()
 
@@ -96,14 +96,15 @@ def _loop(bot):
     while True:
         wait = TICK_S
         try:
-            g = SB.get("grid")
-            if g is not None:
-                try:
-                    g.tick()
-                except Exception as e:      # فشل الشبكة لا يوقف بوت التقاطع
-                    SB["grid_error"] = f"{type(e).__name__}: {str(e)[:160]}"
-                else:
-                    SB["grid_error"] = None
+            for gk in ("grid", "grid2"):
+                g = SB.get(gk)
+                if g is not None:
+                    try:
+                        g.tick()
+                    except Exception as e:      # فشل الشبكة لا يوقف بوت التقاطع
+                        SB[gk + "_error"] = f"{type(e).__name__}: {str(e)[:160]}"
+                    else:
+                        SB[gk + "_error"] = None
             bot.tick()
             SB.update(last_tick=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), loop_error=None)
         except Exception as e:
@@ -148,6 +149,12 @@ def boot():
                                      usc_mult=({"usd": 100.0, "cent": 1.0}.get((os.getenv("GRID_ACCOUNT") or "").lower())))
             except Exception as e:           # فشل الشبكة لا يمنع بوت التقاطع
                 SB["grid_error"] = f"{type(e).__name__}: {str(e)[:160]}"
+            try:
+                SB["grid2"] = GridBot(executor, bot.j, store, grid_on, symbol=(os.getenv("GRID2_SYMBOL") or "US30m"),
+                                      base_lot=_env_float("GRID2_BASE_LOT", 0.1), key="grid2", name="الشبكة · US30", step=None,
+                                      usc_mult=({"usd": 100.0, "cent": 1.0}.get((os.getenv("GRID_ACCOUNT") or "").lower())))
+            except Exception as e:
+                SB["grid2_error"] = f"{type(e).__name__}: {str(e)[:160]}"
             threading.Thread(target=_loop, args=(bot,), daemon=True).start()
             SB.update(bot=bot, error=None, stage="تعمل")
             _log("اكتمل التشغيل")
@@ -308,6 +315,7 @@ def state():
         "trades": [t for t in (bot.j.read("trades.jsonl", last=60) if bot else []) if t.get("bot") != "grid"][-30:][::-1],
         "grid_on": grid_on(),
         "grid": (dict(SB["grid"].view(), error=SB.get("grid_error") or SB["grid"].state.get("error")) if SB.get("grid") else None),
+        "grid2": (dict(SB["grid2"].view(), error=SB.get("grid2_error") or SB["grid2"].state.get("error")) if SB.get("grid2") else None),
         "grid_events": [e for e in (bot.j.read("events.jsonl", last=400) if bot else [])
                         if e.get("v") == 2 and (str(e.get("event", "")).startswith("grid_") or (e.get("event") == "error" and e.get("where") == "grid"))][-30:][::-1],
         "grid_trades": [t for t in (bot.j.read("trades.jsonl", last=100) if bot else []) if t.get("bot") == "grid"][-15:][::-1],
@@ -334,13 +342,16 @@ def grid_settings():
     if not _authorized():
         return _deny()
     d = request.get_json(silent=True) or {}
+    k = d.get("key") or "grid"
+    if k not in ("grid", "grid2"):
+        return jsonify({"error": "بوت غير معروف"}), 400
     try:
         if d.get("lot") is not None:
             lot = round(float(d["lot"]), 2)
             if not 0.01 <= lot <= 5:
                 return jsonify({"error": "اللوت بين 0.01 و 5"}), 400
-            store.meta_set("grid_lot", lot)
-        for key, name, lo in (("basket_tp", "grid_basket_tp", 0.1), ("daily_target", "grid_daily_target", 0)):
+            store.meta_set(k + "_lot", lot)
+        for key, name, lo in (("basket_tp", k + "_basket_tp", 0.1), ("daily_target", k + "_daily_target", 0)):
             if d.get(key) not in (None, ""):
                 v = float(d[key])
                 if v < lo or v > 100000:
@@ -348,7 +359,20 @@ def grid_settings():
                 store.meta_set(name, v)
     except (TypeError, ValueError):
         return jsonify({"error": "قيمة غير صحيحة"}), 400
-    return jsonify({"ok": True, "lot": store.meta_get("grid_lot", None)})
+    return jsonify({"ok": True, "lot": store.meta_get(k + "_lot", None)})
+
+
+@app.post("/api/grid/sym")
+def grid_sym():
+    """تشغيل/إيقاف بوت رمز واحد (بعد الإيقاف الذاتي بسبب 3 خسائر)."""
+    if not _authorized():
+        return _deny()
+    d = request.get_json(silent=True) or {}
+    k = d.get("key")
+    if k not in ("grid", "grid2"):
+        return jsonify({"error": "بوت غير معروف"}), 400
+    store.meta_set(k + "_enabled", bool(d.get("on")))
+    return jsonify({"ok": True, "key": k, "on": bool(d.get("on"))})
 
 
 @app.post("/api/grid/toggle")

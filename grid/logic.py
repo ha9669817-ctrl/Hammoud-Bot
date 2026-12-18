@@ -80,11 +80,11 @@ def smart_stop(side, price, a, highs, lows, step=GRID_STEP_PRICE):
     return price - dist if side == "buy" else price + dist
 
 
-def levels_for_risk(base_lot, dist, balance_usd, budget_pct=40.0, step=GRID_STEP_PRICE, max_levels=MAX_LEVELS):
+def levels_for_risk(base_lot, dist, balance_usd, budget_pct=40.0, step=GRID_STEP_PRICE, max_levels=MAX_LEVELS, contract=100.0):
     """أكبر عدد صفقات (1..4) بحيث خسارة الوقف المشترك لا تتجاوز budget_pct% من الرصيد."""
     best = 1
     for n in range(1, max_levels + 1):
-        loss = sum(grid_lot(base_lot, l) * (dist - (l - 1) * step) * 100 for l in range(1, n + 1))
+        loss = sum(grid_lot(base_lot, l) * (dist - (l - 1) * step) * contract for l in range(1, n + 1))
         if loss <= balance_usd * budget_pct / 100:
             best = n
     return best
@@ -105,19 +105,19 @@ def grid_add(side, entries, price, step=GRID_STEP_PRICE, max_levels=MAX_LEVELS):
     return None
 
 
-def trail_stop_price(side, entry, volume, profit_usc, current_sl):
+def trail_stop_price(side, entry, volume, profit_usc, current_sl, contract=100.0, min_move=0.20):
     """وقف متدرج: بعد ربح 150 سنت يقفل 50 سنت لكل 100 سنت إضافية. يعيد وقفاً جديداً أو None."""
     if profit_usc < TRAILING_TRIGGER_USC:
         return None
     lock = int((profit_usc - 50.0) // TRAILING_JUMP_USC) * TRAILING_LOCK_STEP_USC
     if lock <= 0 or volume <= 0:
         return None
-    diff = (lock / 100.0) / (volume * 100.0)          # سعر = دولار ÷ (لوت × حجم العقد 100)
+    diff = (lock / 100.0) / (volume * contract)          # سعر = دولار ÷ (لوت × حجم العقد 100)
     if side == "buy":
         new = entry + diff
-        return new if new > current_sl + 0.20 else None
+        return new if new > current_sl + min_move else None
     new = entry - diff
-    return new if (current_sl == 0 or new < current_sl - 0.20) else None
+    return new if (current_sl == 0 or new < current_sl - min_move) else None
 
 
 def basket_action(positions, price, sma, tp_usc=BASKET_TP_USC):
