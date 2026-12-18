@@ -120,11 +120,11 @@ def trail_stop_price(side, entry, volume, profit_usc, current_sl):
     return new if (current_sl == 0 or new < current_sl - 0.20) else None
 
 
-def basket_action(positions, price, sma):
+def basket_action(positions, price, sma, tp_usc=BASKET_TP_USC):
     """'tp' (إغلاق الكل)، 'buys' أو 'sells' (إغلاق جهة واحدة عند المتوسط)، أو None. positions: [{side, profit}] بالسنت."""
     if not positions:
         return None
-    if sum(p["profit"] for p in positions) >= BASKET_TP_USC:
+    if sum(p["profit"] for p in positions) >= tp_usc:
         return "tp"
     buys = [p for p in positions if p["side"] == "buy"]
     sells = [p for p in positions if p["side"] == "sell"]

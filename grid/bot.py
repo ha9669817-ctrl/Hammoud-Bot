@@ -39,10 +39,27 @@ class GridBot:
         self.cooldown_until = float(saved.get("cooldown_until") or 0.0)
         self.pnl = float(saved.get("pnl") or 0.0)
         self.wins, self.losses = int(saved.get("wins") or 0), int(saved.get("losses") or 0)
+        self.day, self.day_start = saved.get("day"), saved.get("day_start")
+        self.day_profit = 0.0
         self.cap = int(saved.get("cap") or G.MAX_LEVELS)
         self.last_profit = {str(k): float(v) for k, v in (saved.get("last_profit") or {}).items()}
         self.trend, self._trend_t, self._last, self._fail_until, self._miss = "NONE", 0.0, 0.0, 0.0, {}
         self.state = {"decision": "—", "error": None, "positions": [], "basket": 0.0, "dd": 0.0, "price": None, "bands": None}
+
+    def _setting(self, key, default, lo, hi):
+        try:
+            v = float(self.store.meta_get(key, None))
+            return v if lo <= v <= hi else default
+        except (TypeError, ValueError):
+            return default
+
+    @property
+    def basket_tp(self):          # بالدولار
+        return self._setting("grid_basket_tp", G.BASKET_TP_USC / 100.0, 0.1, 100000)
+
+    @property
+    def daily_target(self):       # بالدولار، 0 = بلا هدف يومي
+        return self._setting("grid_daily_target", 0.0, 0, 100000)
 
     @property
     def base_lot(self):
@@ -68,7 +85,8 @@ class GridBot:
     def _save(self):
         self.store.meta_set("grid_state", {"tickets": sorted(self.tickets), "peak": self.peak, "cooldown_until": self.cooldown_until,
                                            "pnl": round(self.pnl, 2), "wins": self.wins, "losses": self.losses,
-                                           "last_profit": self.last_profit, "cap": self.cap})
+                                           "last_profit": self.last_profit, "cap": self.cap,
+                                           "day": self.day, "day_start": self.day_start})
 
     def _norm(self, p):
         side_raw = str(_pick(p, "side", "type", "direction") or "").lower()
@@ -144,6 +162,12 @@ class GridBot:
 
         # 1) قاطع الدروداون (على قمة الرصيد)
         self.peak = max(self.peak, equity)
+        bal_usd = balance / (1 if self.mult == 100 else 100)
+        day = time.strftime("%Y-%m-%d", time.gmtime(t + 3 * 3600))      # يوم الرياض
+        if self.day != day or self.day_start is None:
+            self.day, self.day_start = day, bal_usd
+            self._save()
+        self.day_profit = round(bal_usd - self.day_start, 2)
         dd = (self.peak - equity) / self.peak * 100 if self.peak > 0 else 0.0
         self.state["dd"] = round(dd, 2)
         if dd >= G.MAX_DD_PCT and poss:
@@ -198,7 +222,7 @@ class GridBot:
             return
 
         # 5) جني السلة
-        act = G.basket_action([{"side": p["side"], "profit": p["profit"]} for p in poss], price, sma)
+        act = G.basket_action([{"side": p["side"], "profit": p["profit"]} for p in poss], price, sma, self.basket_tp * 100)
         if act:
             self.j.event("grid_close", why=f"سلة: {act}")
             for p in poss:
@@ -208,6 +232,9 @@ class GridBot:
 
         if not enabled:
             self.state["decision"] = "متوقف (تُدار الصفقات المفتوحة فقط)"
+            return
+        if self.daily_target > 0 and self.day_profit >= self.daily_target:
+            self.state["decision"] = f"تحقق الهدف اليومي ({self.day_profit}$): توقف حتى الغد"
             return
         if self._miss:
             self.state["decision"] = "تحقق من إغلاق صفقة قبل أي دخول"
@@ -243,5 +270,5 @@ class GridBot:
 
     def view(self):
         return {"name": self.NAME, "symbol": self.symbol, "trend": self.trend, "peak": round(self.peak, 2), "pnl": round(self.pnl, 1),
-                "wins": self.wins, "losses": self.losses, "base_lot": self.base_lot, "cap": self.cap,
+                "wins": self.wins, "losses": self.losses, "base_lot": self.base_lot, "basket_tp": self.basket_tp, "daily_target": self.daily_target, "day_profit": self.day_profit, "cap": self.cap,
                 "cooldown": max(0, int(self.cooldown_until - self.now())), **self.state}

@@ -340,6 +340,12 @@ def grid_settings():
             if not 0.01 <= lot <= 5:
                 return jsonify({"error": "اللوت بين 0.01 و 5"}), 400
             store.meta_set("grid_lot", lot)
+        for key, name, lo in (("basket_tp", "grid_basket_tp", 0.1), ("daily_target", "grid_daily_target", 0)):
+            if d.get(key) not in (None, ""):
+                v = float(d[key])
+                if v < lo or v > 100000:
+                    return jsonify({"error": "قيمة خارج المدى"}), 400
+                store.meta_set(name, v)
     except (TypeError, ValueError):
         return jsonify({"error": "قيمة غير صحيحة"}), 400
     return jsonify({"ok": True, "lot": store.meta_get("grid_lot", None)})

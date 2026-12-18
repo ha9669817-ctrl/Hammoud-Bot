@@ -200,3 +200,13 @@ def test_lot_setting_from_store(env):
     assert bot.base_lot == 0.05
     st.meta_set("grid_lot", 0.1)
     assert bot.base_lot == 0.1
+
+
+def test_basket_tp_and_daily_target_settings(env):
+    from grid import logic as G
+    ex, st, bot, clock, on = env
+    assert bot.basket_tp == 5.0 and bot.daily_target == 0
+    st.meta_set("grid_basket_tp", 12); st.meta_set("grid_daily_target", 20)
+    assert bot.basket_tp == 12 and bot.daily_target == 20
+    pos = [{"side": "buy", "profit": 600.0}]
+    assert G.basket_action(pos, 1.0, 9.0, 1200) is None and G.basket_action(pos, 1.0, 9.0) == "tp"
