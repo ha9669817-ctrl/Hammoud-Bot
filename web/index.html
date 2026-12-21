@@ -105,7 +105,7 @@ async function post(path,body){
 $("bOn").onclick=()=>post("/api/bot/toggle",{on:true});
 $("bOff").onclick=()=>post("/api/bot/toggle",{on:false});
 $("gOn").onclick=()=>post("/api/grid/toggle",{on:true});
-window.gSave=k=>post("/api/grid/settings",{key:k,lot:$(k+"Lot").value,basket_tp:$(k+"Tp").value,daily_target:$(k+"Day").value,session:$(k+"Ses").checked});
+window.gSave=k=>post("/api/grid/settings",{key:k,lot:$(k+"Lot").value,basket_tp:$(k+"Tp").value,daily_target:$(k+"Day").value,rr:$(k+"Rr").value,session:$(k+"Ses").checked});
 window.gSym=(k,on)=>post("/api/grid/sym",{key:k,on});
 $("gOff").onclick=()=>post("/api/grid/toggle",{on:false});
 $("frSel").onchange=()=>post("/api/bot/frame",{frame:$("frSel").value});
@@ -147,7 +147,7 @@ async function load(){
   $("gTag").textContent=s.grid_on?"يعمل":"متوقف";$("gTag").style.color=s.grid_on?"var(--ok)":"";
   const cell=(k,v)=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`;
   const bots=[["grid",s.grid],["grid2",s.grid2]].filter(x=>x[1]);
-  const editing=bots.some(([k])=>["Lot","Tp","Day","Ses"].some(f=>document.activeElement===$(k+f)));
+  const editing=bots.some(([k])=>["Lot","Tp","Day","Ses","Rr"].some(f=>document.activeElement===$(k+f)));
   if(!editing)$("gBots").innerHTML=bots.map(([k,g])=>{
     const ev=(s.grid_events||[]).filter(e=>(e.symbol||g.symbol)===g.symbol||e.event==="error").slice(0,6).map(e=>`<div class="ev"><span><b>${esc(e.event)}</b> ${esc(e.side||"")} ${esc(e.lots||e.lot||"")}${e.event==="grid_autostop"?" بعد "+e.losses+" خسائر":""}</span><span class="mut">${esc((e.at||"").slice(11,19))}</span></div>`).join("");
     const pos=(g.positions||[]).map(p=>`<div class="ev"><span>${p.side==="buy"?"شراء":"بيع"} ${p.vol} @${p.entry}</span><span class="${p.profit>=0?"ok":"bad"}">${(Number(p.profit)/100).toFixed(2)}$</span></div>`).join("");
@@ -157,7 +157,8 @@ async function load(){
       <div class="row" style="margin:6px 0"><label class="mut">اللوت <input id="${k}Lot" type="number" step="0.01" min="0.01" style="width:90px" value="${g.base_lot}"></label>
       <label class="mut">إجمالي السلة $<input id="${k}Tp" type="number" step="0.5" min="0.1" style="width:80px" value="${g.basket_tp}"></label>
       <label class="mut">الهدف اليومي $<input id="${k}Day" type="number" step="1" min="0" placeholder="0 = بلا" style="width:90px" value="${g.daily_target||""}"></label>
-      <label class="mut" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="${k}Ses" ${g.session_filter?"checked":""}>فلتر الجلسات والسوق الراكد</label>
+      <label class="mut">الهدف 1:<input id="${k}Rr" type="number" step="0.5" min="0" max="10" style="width:70px" value="${g.rr}"></label>
+      <label class="mut" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="${k}Ses" ${g.session_filter?"checked":""}>دخول وقت السيولة فقط (وإلا يدخل بأي وقت)</label>
       <button class="sec" onclick="gSave('${k}')">حفظ</button></div>
       <div class="grid">${cell("اتجاه H1",esc(g.trend||"—"))}${cell("أقصى صفقات",g.cap)}${cell("الخطوة",g.step)}${cell("خسائر متتالية",(g.streak||0)+" / 3")}${cell("ربح اليوم",Number(g.day_profit||0).toFixed(2)+"$")}${cell("ربح السلة",(g.basket_usd!=null?g.basket_usd.toFixed(2):"—")+"$")}${cell("التراجع",g.dd!=null?Number(g.dd).toFixed(1)+"%":"—")}${cell("ربح/خسارة",g.wins+" / "+g.losses)}${cell("صافي تقديري",Number(g.pnl_usd||0).toFixed(2)+"$")+cell("الجلسة",esc(g.session||(g.session_filter?"—":"الفلتر مطفأ")))}</div>
       <div class="mut" style="margin-top:6px">${esc(g.decision||"")}</div><div class="bad mut">${esc(g.error||"")}</div>${pos}<div style="margin-top:8px">${ev}</div></div>`;}).join("");

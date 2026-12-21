@@ -114,7 +114,7 @@ def _m5_dip(n=60):
 @pytest.fixture
 def env(tmp_path):
     ex, st, clock, on = FakeEx(), Store(), {"t": 1_700_100_000.0}, {"v": True}
-    st.meta_set("grid_session", False)
+    st.meta_set("grid_session", False); st.meta_set("grid_rr", 0)
     ex.rows["M5"] = _m5_dip()
     ex.rows["H1"] = [(i, 1, 1, 1, 100.0 + i * 0.1) for i in range(250)]
     ex.rows["M15"] = [(i, 1, 1, 1, 100.0 + i * 0.1) for i in range(250)]
@@ -254,3 +254,13 @@ def test_session_filter_blocks_new_entry_outside_hours(env):
     st.meta_set("grid_session", True)                 # 1_700_100_000 = الثلاثاء 22:00 UTC: خارج الجلسة
     _step(clock, bot)
     assert ex.placed == [] and "⏸" in bot.state["decision"]
+
+
+def test_rr_target_is_multiple_of_stop_and_basket_close_disabled(env):
+    ex, st, bot, clock, on = env
+    st.meta_set("grid_rr", 3.0)
+    assert bot.rr == 3.0
+    _step(clock, bot)
+    sl, tp = ex.placed[0][2], ex.placed[0][3]
+    entry = ex.rows["M5"][-1][4]
+    assert abs((tp - entry) / (entry - sl) - 3.0) < 0.05

@@ -65,12 +65,16 @@ class GridBot:
         return self._setting(f"{self.key}_daily_target", 0.0, 0, 100000)
 
     @property
+    def rr(self):                 # نسبة الهدف إلى الوقف (3 = 1:3)، 0 = الهدف القديم عند المتوسط
+        return self._setting(f"{self.key}_rr", 3.0, 0, 10)
+
+    @property
     def own_on(self):
         return self.store.meta_get(f"{self.key}_enabled", True) is not False
 
     @property
     def session_filter(self):
-        return self.store.meta_get(f"{self.key}_session", True) is not False
+        return self.store.meta_get(f"{self.key}_session", False) is True
 
     @property
     def kind(self):
@@ -251,7 +255,7 @@ class GridBot:
             return
 
         # 5) جني السلة
-        act = G.basket_action([{"side": p["side"], "profit": p["profit"]} for p in poss], price, sma, self.basket_tp * 100)
+        act = None if self.rr > 0 else G.basket_action([{"side": p["side"], "profit": p["profit"]} for p in poss], price, sma, self.basket_tp * 100)
         if act:
             self.j.event("grid_close", why=f"سلة: {act}")
             for p in poss:
@@ -294,6 +298,10 @@ class GridBot:
                 bal = _f(info.get("balance")) / (1 if self.mult == 100 else 100)
                 self.cap = G.levels_for_risk(self.base_lot, abs(price - sl), bal, step=self.step, contract=self.contract)
                 self.state["decision"] += f" · وقف {abs(price - sl):.1f} · حتى {self.cap} صفقات"
+                if self.rr > 0:
+                    d = abs(price - sl) * self.rr
+                    tp = price + d if side == "buy" else price - d
+                    self.state["decision"] += f" · هدف 1:{self.rr:g}"
                 self._open(side, self.base_lot, sl, tp, "entry")
             else:
                 self.state["decision"] = f"انتظار (الترند {self.trend})"
@@ -304,11 +312,12 @@ class GridBot:
             if lvl:
                 sl = next((p["sl"] for p in same if p["sl"]), 0) or G.smart_stop(side, price, a, highs, lows, self.step)
                 self.state["decision"] = f"تعزيز الشبكة المستوى {lvl}"
-                self._open(side, G.grid_lot(self.base_lot, lvl), sl, sma, "add")
+                tp_add = next((p["tp"] for p in same if p["tp"]), 0) if self.rr > 0 else 0
+                self._open(side, G.grid_lot(self.base_lot, lvl), sl, tp_add or sma, "add")
             else:
                 self.state["decision"] = f"{len(same)} صفقة مفتوحة"
 
     def view(self):
         return {"name": self.NAME, "symbol": self.symbol, "trend": self.trend, "peak": round(self.peak, 2), "pnl": round(self.pnl, 1), "pnl_usd": round(self.pnl / 100.0, 2), "basket_usd": round(self.state.get("basket", 0) / 100.0, 2), "session_filter": self.session_filter, "session": self.state.get("session"),
-                "wins": self.wins, "losses": self.losses, "key": self.key, "own_on": self.own_on, "streak": self.streak, "step": round(self.step, 2), "base_lot": self.base_lot, "basket_tp": self.basket_tp, "daily_target": self.daily_target, "day_profit": self.day_profit, "cap": self.cap,
+                "wins": self.wins, "losses": self.losses, "key": self.key, "own_on": self.own_on, "streak": self.streak, "step": round(self.step, 2), "rr": self.rr, "base_lot": self.base_lot, "basket_tp": self.basket_tp, "daily_target": self.daily_target, "day_profit": self.day_profit, "cap": self.cap,
                 "cooldown": max(0, int(self.cooldown_until - self.now())), **self.state}

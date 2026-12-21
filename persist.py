@@ -16,7 +16,7 @@ import requests
 
 API = "https://api.github.com"
 FILES = ["events.jsonl", "trades.jsonl", "lessons.md", "state.json"]
-META_KEYS = ["scalper_on", "scalper_syms", "scalper_frame", "grid_on", "grid_state", "grid_lot", "grid_basket_tp", "grid_daily_target", "grid_enabled", "grid_session", "grid2_session", "grid2_state", "grid2_lot", "grid2_basket_tp", "grid2_daily_target", "grid2_enabled", "signalbot_on", "ta_modify_variant", "ta_close_variant"]
+META_KEYS = ["scalper_on", "scalper_syms", "scalper_frame", "grid_on", "grid_state", "grid_lot", "grid_basket_tp", "grid_daily_target", "grid_enabled", "grid_session", "grid_rr", "grid2_rr", "grid2_session", "grid2_state", "grid2_lot", "grid2_basket_tp", "grid2_daily_target", "grid2_enabled", "signalbot_on", "ta_modify_variant", "ta_close_variant"]
 SYNC_EVERY_S = 60
 MAX_LOCAL_BYTES = 2_000_000
 
