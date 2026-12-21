@@ -318,6 +318,11 @@ class GridBot:
                 self.state["session"] = why + (" · سوق راكد" if G.is_flat(highs, lows) else "")
             side, sl, tp = G.entry_signal(price, upper, sma, lower, self.trend, macd_now, macd_prev, a, swing_low, swing_high)
             if side:
+                want = 1 if side == "buy" else -1
+                votes = [G.frame_vote(closes), G.frame_vote(self._m15c), G.frame_vote(self._h1c)]
+                if sum(1 for v in votes if v == -want) >= 2:
+                    self.state["decision"] = f"تخطي {side}: الفريمات (5د/15د/1س) عكس الصفقة"
+                    return
                 self.state["decision"] = f"دخول {side} @ {price:.2f}"
                 if self.fixed_step is None:
                     self.step = round(1.5 * a, 2)
@@ -325,6 +330,13 @@ class GridBot:
                 info = self.ex.client.account_info()
                 bal = _f(info.get("balance")) / (1 if self.mult == 100 else 100)
                 self.cap = G.levels_for_risk(self.base_lot, abs(price - sl), bal, step=self.step, contract=self.contract)
+                tp_d, sl_d = abs(tp - price), abs(price - sl)
+                if tp_d < sl_d:                                  # الهدف أقرب من الوقف: نقرّب الوقف إلى 1:1 بلا شبكة، أو نتخطى
+                    if tp_d < 1.0 * a:
+                        self.state["decision"] = "تخطي: الهدف قريب جداً مقابل الوقف"
+                        return
+                    sl = price - tp_d if side == "buy" else price + tp_d
+                    self.cap = 1
                 self.state["decision"] += f" · وقف {abs(price - sl):.1f} · حتى {self.cap} صفقات"
                 if self.rr > 0:
                     d = abs(price - sl) * self.rr

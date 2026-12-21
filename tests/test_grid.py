@@ -309,3 +309,11 @@ def test_basket_defaults_per_bot(env):
     g = GridBot(ex, bot.j, st, lambda: True, symbol="XAUUSDm", key="g8", basket_default=10.0)
     u = GridBot(ex, bot.j, st, lambda: True, symbol="US30m", key="g9", basket_default=7.0)
     assert g.basket_tp == 10.0 and u.basket_tp == 7.0 and g.rr == 0
+
+
+def test_buy_skipped_when_two_frames_are_bearish(env):
+    ex, st, bot, clock, on = env
+    dn = [(i, 1, 1, 1, 400.0 - i * 0.5) for i in range(250)]
+    ex.rows["M15"] = dn                                  # M15 + M5 (الهابط) ضد الشراء
+    _step(clock, bot, dt=61)
+    assert ex.placed == [] and "الفريمات" in bot.state["decision"]
