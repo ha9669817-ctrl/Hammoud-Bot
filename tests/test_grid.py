@@ -301,3 +301,11 @@ def test_symbol_kind_gold_is_not_index(env):
     assert bot.kind == "gold"
     from grid.bot import GridBot
     assert GridBot(ex, bot.j, st, lambda: True, symbol="US30m", key="g9").kind == "index"
+
+
+def test_basket_defaults_per_bot(env):
+    ex, st, bot, clock, on = env
+    from grid.bot import GridBot
+    g = GridBot(ex, bot.j, st, lambda: True, symbol="XAUUSDm", key="g8", basket_default=10.0)
+    u = GridBot(ex, bot.j, st, lambda: True, symbol="US30m", key="g9", basket_default=7.0)
+    assert g.basket_tp == 10.0 and u.basket_tp == 7.0 and g.rr == 0

@@ -145,16 +145,21 @@ def boot():
                           structure=(os.getenv("STRUCTURE_STOPS", "1") != "0"))
             try:
                 SB["grid"] = GridBot(executor, bot.j, store, grid_on, symbol=(os.getenv("GRID_SYMBOL") or None),
-                                     base_lot=_env_float("GRID_BASE_LOT", 0.05),
+                                     base_lot=_env_float("GRID_BASE_LOT", 0.05), basket_default=10.0,
                                      usc_mult=({"usd": 100.0, "cent": 1.0}.get((os.getenv("GRID_ACCOUNT") or "").lower())))
             except Exception as e:           # فشل الشبكة لا يمنع بوت التقاطع
                 SB["grid_error"] = f"{type(e).__name__}: {str(e)[:160]}"
             try:
                 SB["grid2"] = GridBot(executor, bot.j, store, grid_on, symbol=(os.getenv("GRID2_SYMBOL") or "US30m"),
-                                      base_lot=_env_float("GRID2_BASE_LOT", 0.1), key="grid2", name="الشبكة · US30", step=None,
+                                      base_lot=_env_float("GRID2_BASE_LOT", 0.1), key="grid2", name="الشبكة · US30", step=None, basket_default=7.0,
                                       usc_mult=({"usd": 100.0, "cent": 1.0}.get((os.getenv("GRID_ACCOUNT") or "").lower())))
             except Exception as e:
                 SB["grid2_error"] = f"{type(e).__name__}: {str(e)[:160]}"
+            if not store.meta_get("grid_defaults_v3", False):     # طلب المالك: إجمالي السلة بدل 1:3 (ذهب 10$ و US30 7$)
+                for gk, usd in (("grid", 10.0), ("grid2", 7.0)):
+                    store.meta_set(gk + "_rr", 0.0)
+                    store.meta_set(gk + "_basket_tp", usd)
+                store.meta_set("grid_defaults_v3", True)
             threading.Thread(target=_loop, args=(bot,), daemon=True).start()
             SB.update(bot=bot, error=None, stage="تعمل")
             _log("اكتمل التشغيل")

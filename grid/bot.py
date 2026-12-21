@@ -29,8 +29,9 @@ class GridBot:
     NAME = "الشبكة الاستراتيجية"
 
     def __init__(self, executor, journal, store, is_enabled, symbol=None, now=time.time, base_lot=G.BASE_LOT, usc_mult=None,
-                 key="grid", name=None, step=G.GRID_STEP_PRICE, max_loss_streak=3):
+                 key="grid", name=None, step=G.GRID_STEP_PRICE, max_loss_streak=3, basket_default=None):
         self.key, self.NAME, self.fixed_step, self.max_streak = key, name or self.NAME, step, max_loss_streak
+        self.basket_default = basket_default
         self.ex, self.j, self.store, self.is_enabled, self.now = executor, journal, store, is_enabled, now
         self._symbol = symbol
         self._lot0 = base_lot
@@ -59,7 +60,7 @@ class GridBot:
 
     @property
     def basket_tp(self):          # بالدولار
-        return self._setting(f"{self.key}_basket_tp", G.BASKET_TP_USC / 100.0, 0.1, 100000)
+        return self._setting(f"{self.key}_basket_tp", self.basket_default or G.BASKET_TP_USC / 100.0, 0.1, 100000)
 
     @property
     def daily_target(self):       # بالدولار، 0 = بلا هدف يومي
