@@ -5,39 +5,59 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>سكالب التقاطع</title>
 <style>
-:root{--bg:#0e1318;--card:#171f27;--line:#27323d;--tx:#e8eef4;--mut:#8a9aaa;--ok:#35c37a;--bad:#f2555a;--warn:#e0a526;--acc:#4da3ff}
-@media(prefers-color-scheme:light){:root{--bg:#f3f5f8;--card:#fff;--line:#dbe2e9;--tx:#18222c;--mut:#5a6a7a}}
+:root{--bg:#0a0d12;--bg2:#0f141b;--card:#131a23;--line:#222d3a;--tx:#e6edf5;--mut:#7f90a3;--ok:#2fd080;--bad:#ff5560;--warn:#f1b94a;--acc:#3b9cff;--glow:0 0 18px rgba(59,156,255,.35)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.6 system-ui,"Segoe UI",Tahoma,sans-serif;padding:16px;max-width:820px;margin-inline:auto}
-h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 10px;color:var(--mut);font-weight:600}
-.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.mut{color:var(--mut);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.big{font-size:24px;font-weight:700}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(1200px 520px at 80% -10%,#10213a 0,transparent 60%),radial-gradient(900px 420px at 0% 110%,#0c2a22 0,transparent 55%),var(--bg);background-attachment:fixed;color:var(--tx);font:14px/1.6 system-ui,"Segoe UI",Tahoma,sans-serif;min-height:100vh}
+a{color:var(--acc);text-decoration:none}
+.bar{display:flex;align-items:center;gap:12px;padding:12px 18px;background:linear-gradient(#141c27ee,#0f151dee);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.logo{width:32px;height:32px;border-radius:9px;background:conic-gradient(from 210deg,#3b9cff,#2fd080,#f1b94a,#3b9cff);box-shadow:var(--glow);animation:spin 9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bar h1{font-size:17px;margin:0;letter-spacing:.2px}.bar .sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:var(--bg2);color:var(--mut)}
+.pill.on{color:var(--ok);border-color:rgba(47,208,128,.4);background:rgba(47,208,128,.08)}
+.wrap{max-width:1080px;margin:auto;padding:14px 14px 40px}
+h1,h2{font-weight:650}
+h2{font-size:13px;margin:0 0 12px;color:var(--mut);letter-spacing:.3px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mut{color:var(--mut);font-size:12.5px}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.card{background:linear-gradient(180deg,#151d27,#121921);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 8px 30px rgba(0,0,0,.25);animation:fade .4s}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px}
+.grid>div,.hero>div{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-button{background:var(--acc);color:#fff;border:0;border-radius:9px;padding:9px 16px;font:inherit;cursor:pointer}
-button.off{background:var(--bad)}button.sec{background:transparent;color:var(--tx);border:1px solid var(--line)}
+button{background:linear-gradient(135deg,#1c4f8f,#2a7be0);color:#fff;border:0;border-radius:10px;padding:9px 18px;font:600 13.5px inherit;cursor:pointer;transition:.18s;box-shadow:0 0 14px rgba(42,123,224,.25)}
+button:hover{transform:translateY(-1px);filter:brightness(1.1)}
+button.off{background:linear-gradient(135deg,#8f1c2c,#e03a4b);box-shadow:0 0 14px rgba(224,58,75,.25)}
+button.sec{background:var(--bg2);color:var(--tx);border:1px solid var(--line);box-shadow:none}
 button:disabled{opacity:.5}
-select{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:9px;font:inherit}
-input{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:9px;font:inherit;width:100%;max-width:240px}
+select,input{background:var(--bg2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit}
+input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:var(--glow)}
+input{width:100%;max-width:240px}
+input[type=checkbox]{width:auto;accent-color:var(--acc)}
+label.mut{display:flex;flex-direction:column;gap:3px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mut);margin-inline-end:6px}
-.dot.on{background:var(--ok)}.dot.bad{background:var(--bad)}
-.sym{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+.dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok);animation:pulse 1.8s infinite}.dot.bad{background:var(--bad)}
+@keyframes pulse{50%{opacity:.45}}
+.sym{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg2)}
 .sym .h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
-.tag{display:inline-block;padding:1px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+.tag{display:inline-block;padding:1px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:var(--bg2)}
 .pips{display:flex;gap:4px;margin:6px 0}.pip{width:22px;height:6px;border-radius:3px;background:var(--line)}.pip.f{background:var(--bad)}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:start}
-.ev{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:8px;justify-content:space-between}
-.ev b{font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start}th{color:var(--mut);font-weight:600;font-size:12px}
+.ev{padding:7px 0;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:8px;justify-content:space-between}.ev b{font-weight:600}
+.k{color:var(--mut);font-size:12px}.v{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.sess{display:inline-flex;gap:6px;align-items:center;font-size:12px}
+@media(max-width:560px){.wrap{padding:10px}.big{font-size:22px}.bar h1{font-size:15px}}
 </style>
 </head>
 <body>
-<div class="top"><h1>سكالب التقاطع <span class="mut" id="ver"></span></h1><div class="mut"><a href="/backtest" style="color:var(--acc);text-decoration:none">مختبر الاستراتيجيات ←</a> · حساب تجريبي فقط · HAMAD</div></div>
-<div class="mut">تقاطع SMA 16 / 26 على الإغلاق ← دخول مبكر على الشمعة الجارية ← وقف خلف آخر قاع/قمة وهدف عند أقرب قمة/قاع ← عند ربح 6$ (على أقل لوت) يلاحق السعر بفارق 3$ ← بعد 3 خسائر يرتفع الفريم (5د ← 15د ← ساعة) ← لا دخول وقت الأخبار.</div>
+<div class="bar"><div class="logo"></div><h1>مركز التداول <span class="mut" id="ver"></span></h1><span class="sp"></span><span class="pill" id="hPill"><span class="dot" id="hDot"></span><span id="hTxt">—</span></span><a href="/backtest" class="pill">مختبر الاستراتيجيات ←</a></div>
+<div class="wrap">
+<div class="mut" style="margin-top:12px">حساب تجريبي فقط · HAMAD · بوت التقاطع: SMA 16/26 ودخول مبكر ووقف خلف القمم والقيعان ووقف متحرك بالدولار · بوتات الشبكة: بولنجر + شبكة مضاعفة بوعي بالجلسات.</div>
 
 <div class="card">
-  <div class="grid">
+  <div class="hero">
     <div><div class="mut">الرصيد</div><div class="big" id="bal">—</div></div>
     <div><div class="mut">الحالة</div><div class="big"><span class="dot" id="dot"></span><span id="st">—</span></div></div>
     <div><div class="mut">الأخبار</div><div id="news" style="font-weight:600">—</div><div class="mut" id="news2"></div></div>
@@ -68,6 +88,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;b
 
 <div class="card"><h2>الإعدادات</h2><div class="mut" id="cfg">—</div><div class="mut" id="pers" style="margin-top:6px"></div></div>
 
+</div>
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
@@ -84,7 +105,7 @@ async function post(path,body){
 $("bOn").onclick=()=>post("/api/bot/toggle",{on:true});
 $("bOff").onclick=()=>post("/api/bot/toggle",{on:false});
 $("gOn").onclick=()=>post("/api/grid/toggle",{on:true});
-window.gSave=k=>post("/api/grid/settings",{key:k,lot:$(k+"Lot").value,basket_tp:$(k+"Tp").value,daily_target:$(k+"Day").value});
+window.gSave=k=>post("/api/grid/settings",{key:k,lot:$(k+"Lot").value,basket_tp:$(k+"Tp").value,daily_target:$(k+"Day").value,session:$(k+"Ses").checked});
 window.gSym=(k,on)=>post("/api/grid/sym",{key:k,on});
 $("gOff").onclick=()=>post("/api/grid/toggle",{on:false});
 $("frSel").onchange=()=>post("/api/bot/frame",{frame:$("frSel").value});
@@ -105,6 +126,7 @@ async function load(){
   $("bal").textContent=s.balance!=null?Number(s.balance).toFixed(2)+" $":"—";
   $("dot").className="dot"+(s.on?" on":"");
   $("st").textContent=s.on?"يعمل":"متوقف";
+  const anyOn=s.on||s.grid_on;$("hDot").className="dot"+(anyOn?" on":"");$("hTxt").textContent=s.on?"بوت التقاطع يعمل":(s.grid_on?"الشبكة تعمل":"متوقف");$("hPill").className="pill"+(anyOn?" on":"");
   const n=s.news;
   if(n){$("news").innerHTML=n.blocked?`<span class="bad">ممنوع الدخول</span>`:`<span class="ok">مسموح</span>`;
     $("news2").textContent=(n.blocked?n.reason:(n.next?("التالي: "+n.next.title+" · "+new Date(n.next.at*1000).toLocaleString("ar")):""))+(n.error?(" — "+n.error):"");}
@@ -123,20 +145,21 @@ async function load(){
   $("noTrades").style.display=(s.trades||[]).length?"none":"block";
   $("events").innerHTML=(s.events||[]).slice(0,40).map(e=>`<div class="ev"><span><b>${esc(AR[e.event]||e.event)}</b> ${esc(evText(e).replace(AR[e.event]||e.event,""))}</span><span class="mut">${esc((e.at||"").slice(11,19))}</span></div>`).join("")||'<div class="mut">—</div>';
   $("gTag").textContent=s.grid_on?"يعمل":"متوقف";$("gTag").style.color=s.grid_on?"var(--ok)":"";
-  const cell=(k,v)=>`<div><div class="mut">${k}</div><div style="font-weight:600">${v}</div></div>`;
+  const cell=(k,v)=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`;
   const bots=[["grid",s.grid],["grid2",s.grid2]].filter(x=>x[1]);
-  const editing=bots.some(([k])=>["Lot","Tp","Day"].some(f=>document.activeElement===$(k+f)));
+  const editing=bots.some(([k])=>["Lot","Tp","Day","Ses"].some(f=>document.activeElement===$(k+f)));
   if(!editing)$("gBots").innerHTML=bots.map(([k,g])=>{
     const ev=(s.grid_events||[]).filter(e=>(e.symbol||g.symbol)===g.symbol||e.event==="error").slice(0,6).map(e=>`<div class="ev"><span><b>${esc(e.event)}</b> ${esc(e.side||"")} ${esc(e.lots||e.lot||"")}${e.event==="grid_autostop"?" بعد "+e.losses+" خسائر":""}</span><span class="mut">${esc((e.at||"").slice(11,19))}</span></div>`).join("");
-    const pos=(g.positions||[]).map(p=>`<div class="ev"><span>${p.side==="buy"?"شراء":"بيع"} ${p.vol} @${p.entry}</span><span class="${p.profit>=0?"ok":"bad"}">${Number(p.profit).toFixed(2)} سنت</span></div>`).join("");
+    const pos=(g.positions||[]).map(p=>`<div class="ev"><span>${p.side==="buy"?"شراء":"بيع"} ${p.vol} @${p.entry}</span><span class="${p.profit>=0?"ok":"bad"}">${(Number(p.profit)/100).toFixed(2)}$</span></div>`).join("");
     return `<div class="card"><h2>${esc(g.name)} · ${esc(g.symbol)} <span class="tag" style="color:${g.own_on?"var(--ok)":"var(--bad)"}">${g.own_on?"مفعّل":"موقوف"}</span>
       <button class="sec" style="padding:2px 10px;font-size:12px" onclick="gSym('${k}',${!g.own_on})">${g.own_on?"إيقاف هذا الرمز":"تشغيل هذا الرمز"}</button></h2>
       ${g.own_on?"":'<div class="warn mut">هذا الرمز موقوف (يدويًا أو بعد 3 خسائر متتالية). راجع السجل ثم شغّله.</div>'}
       <div class="row" style="margin:6px 0"><label class="mut">اللوت <input id="${k}Lot" type="number" step="0.01" min="0.01" style="width:90px" value="${g.base_lot}"></label>
       <label class="mut">إجمالي السلة $<input id="${k}Tp" type="number" step="0.5" min="0.1" style="width:80px" value="${g.basket_tp}"></label>
       <label class="mut">الهدف اليومي $<input id="${k}Day" type="number" step="1" min="0" placeholder="0 = بلا" style="width:90px" value="${g.daily_target||""}"></label>
+      <label class="mut" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="${k}Ses" ${g.session_filter?"checked":""}>فلتر الجلسات والسوق الراكد</label>
       <button class="sec" onclick="gSave('${k}')">حفظ</button></div>
-      <div class="grid">${cell("اتجاه H1",esc(g.trend||"—"))}${cell("أقصى صفقات",g.cap)}${cell("الخطوة",g.step)}${cell("خسائر متتالية",(g.streak||0)+" / 3")}${cell("ربح اليوم",Number(g.day_profit||0).toFixed(2)+"$")}${cell("ربح السلة (سنت)",g.basket!=null?Number(g.basket).toFixed(2):"—")}${cell("التراجع",g.dd!=null?Number(g.dd).toFixed(1)+"%":"—")}${cell("ربح/خسارة",g.wins+" / "+g.losses)}${cell("صافي تقديري",Number(g.pnl||0).toFixed(2)+"$")}</div>
+      <div class="grid">${cell("اتجاه H1",esc(g.trend||"—"))}${cell("أقصى صفقات",g.cap)}${cell("الخطوة",g.step)}${cell("خسائر متتالية",(g.streak||0)+" / 3")}${cell("ربح اليوم",Number(g.day_profit||0).toFixed(2)+"$")}${cell("ربح السلة",(g.basket_usd!=null?g.basket_usd.toFixed(2):"—")+"$")}${cell("التراجع",g.dd!=null?Number(g.dd).toFixed(1)+"%":"—")}${cell("ربح/خسارة",g.wins+" / "+g.losses)}${cell("صافي تقديري",Number(g.pnl_usd||0).toFixed(2)+"$")+cell("الجلسة",esc(g.session||(g.session_filter?"—":"الفلتر مطفأ")))}</div>
       <div class="mut" style="margin-top:6px">${esc(g.decision||"")}</div><div class="bad mut">${esc(g.error||"")}</div>${pos}<div style="margin-top:8px">${ev}</div></div>`;}).join("");
   const c=s.settings;
   if(c&&document.activeElement!==$("frSel"))$("frSel").value=c.frame_mode||"auto";

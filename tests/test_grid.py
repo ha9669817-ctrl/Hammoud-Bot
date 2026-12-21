@@ -114,6 +114,7 @@ def _m5_dip(n=60):
 @pytest.fixture
 def env(tmp_path):
     ex, st, clock, on = FakeEx(), Store(), {"t": 1_700_100_000.0}, {"v": True}
+    st.meta_set("grid_session", False)
     ex.rows["M5"] = _m5_dip()
     ex.rows["H1"] = [(i, 1, 1, 1, 100.0 + i * 0.1) for i in range(250)]
     ex.rows["M15"] = [(i, 1, 1, 1, 100.0 + i * 0.1) for i in range(250)]
@@ -230,3 +231,26 @@ def test_second_bot_has_own_state_and_atr_step(env):
     b2 = GridBot(ex, bot.j, st, lambda: True, symbol="US30m", key="grid2", step=None, now=lambda: clock["t"])
     st.meta_set("grid2_lot", 0.3)
     assert b2.base_lot == 0.3 and bot.base_lot != 0.3 and b2.fixed_step is None
+
+
+def test_session_filter_and_flat_detection():
+    import calendar
+    from grid import logic as G
+    ts = lambda d, h, m=0: calendar.timegm((2026, 12, d, h, m, 0))
+    assert G.session_state(ts(21, 3))[0] is False            # الاثنين 3 فجراً: آسيا
+    assert G.session_state(ts(21, 7, 5))[0] is False         # أول دقائق لندن
+    assert G.session_state(ts(21, 9)) == (True, "لندن")
+    assert G.session_state(ts(21, 14))[1] == "تداخل لندن/نيويورك"
+    assert G.session_state(ts(21, 21))[0] is False
+    assert G.session_state(ts(25, 19, 30))[0] is False       # الجمعة المتأخرة
+    assert G.session_state(ts(19, 10))[0] is False           # سبت
+    assert G.session_state(ts(21, 10), "index")[0] is False and G.session_state(ts(21, 15), "index")[0] is True
+    wide = [2.0] * 48 + [0.5] * 12
+    assert G.is_flat([r for r in wide], [0.0] * 60) is True and G.is_flat([2.0] * 60, [0.0] * 60) is False
+
+
+def test_session_filter_blocks_new_entry_outside_hours(env):
+    ex, st, bot, clock, on = env
+    st.meta_set("grid_session", True)                 # 1_700_100_000 = الثلاثاء 22:00 UTC: خارج الجلسة
+    _step(clock, bot)
+    assert ex.placed == [] and "⏸" in bot.state["decision"]

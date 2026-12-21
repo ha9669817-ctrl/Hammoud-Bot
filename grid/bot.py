@@ -69,6 +69,14 @@ class GridBot:
         return self.store.meta_get(f"{self.key}_enabled", True) is not False
 
     @property
+    def session_filter(self):
+        return self.store.meta_get(f"{self.key}_session", True) is not False
+
+    @property
+    def kind(self):
+        return "index" if "30" in str(self.symbol) or "US" in str(self.symbol).upper() else "gold"
+
+    @property
     def contract(self):
         try:
             v = float(self.ex.usd_per_price(self.symbol, 1.0))
@@ -267,6 +275,15 @@ class GridBot:
         swing_low, swing_high = G.swing_levels(highs, lows)
         macd_now, macd_prev = G.macd(closes), G.macd(closes[:-1])
         if not poss:
+            if self.session_filter:
+                ok, why = G.session_state(t, self.kind)
+                if not ok:
+                    self.state["decision"] = "⏸ " + why
+                    return
+                if G.is_flat(highs, lows):
+                    self.state["decision"] = "⏸ سوق راكد (تذبذب ضعيف): انتظار"
+                    return
+                self.state["session"] = why
             side, sl, tp = G.entry_signal(price, upper, sma, lower, self.trend, macd_now, macd_prev, a, swing_low, swing_high)
             if side:
                 self.state["decision"] = f"دخول {side} @ {price:.2f}"
@@ -292,6 +309,6 @@ class GridBot:
                 self.state["decision"] = f"{len(same)} صفقة مفتوحة"
 
     def view(self):
-        return {"name": self.NAME, "symbol": self.symbol, "trend": self.trend, "peak": round(self.peak, 2), "pnl": round(self.pnl, 1),
+        return {"name": self.NAME, "symbol": self.symbol, "trend": self.trend, "peak": round(self.peak, 2), "pnl": round(self.pnl, 1), "pnl_usd": round(self.pnl / 100.0, 2), "basket_usd": round(self.state.get("basket", 0) / 100.0, 2), "session_filter": self.session_filter, "session": self.state.get("session"),
                 "wins": self.wins, "losses": self.losses, "key": self.key, "own_on": self.own_on, "streak": self.streak, "step": round(self.step, 2), "base_lot": self.base_lot, "basket_tp": self.basket_tp, "daily_target": self.daily_target, "day_profit": self.day_profit, "cap": self.cap,
                 "cooldown": max(0, int(self.cooldown_until - self.now())), **self.state}

@@ -351,6 +351,8 @@ def grid_settings():
             if not 0.01 <= lot <= 5:
                 return jsonify({"error": "اللوت بين 0.01 و 5"}), 400
             store.meta_set(k + "_lot", lot)
+        if d.get("session") is not None:
+            store.meta_set(k + "_session", bool(d["session"]))
         for key, name, lo in (("basket_tp", k + "_basket_tp", 0.1), ("daily_target", k + "_daily_target", 0)):
             if d.get(key) not in (None, ""):
                 v = float(d[key])

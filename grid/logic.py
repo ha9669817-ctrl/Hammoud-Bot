@@ -1,5 +1,6 @@
 """منطق «الشبكة الاستراتيجية» (BB Grid Strategic): دوال نقية بلا اتصال بالوسيط. كل القيم المالية بالسنت (USC)."""
 import math
+import time
 
 BB_PERIOD, BB_STD = 20, 2.0
 BASE_LOT, MARTINGALE_MULT, GRID_STEP_PRICE, MAX_LEVELS = 0.05, 1.4, 2.0, 4
@@ -133,3 +134,33 @@ def basket_action(positions, price, sma, tp_usc=BASKET_TP_USC):
     if sells and price <= sma and sum(p["profit"] for p in sells) > 0:
         return "sells"
     return None
+
+
+# ---------- وعي بالوقت (UTC؛ الأوقات تقريبية وتتحرك ساعة مع التوقيت الصيفي) ----------
+SESSIONS = {
+    "gold": (7 * 60 + 15, 20 * 60),        # لندن 07:00 → إغلاق نيويورك 20:00 (نتخطى أول 15 د من الافتتاح)
+    "index": (13 * 60 + 35, 20 * 60),      # افتتاح نيويورك لمؤشر US30 (نتخطى أول 5 د)
+}
+
+
+def session_state(ts, kind="gold"):
+    """(مسموح, السبب). يمنع الدخول الجديد خارج السيولة، في عطلة الأسبوع، وآخر ساعات الجمعة."""
+    t = time.gmtime(ts)
+    wd, mins = t.tm_wday, t.tm_hour * 60 + t.tm_min          # الاثنين=0
+    if wd >= 5 or (wd == 4 and mins >= 19 * 60):
+        return False, "عطلة الأسبوع/آخر الجمعة"
+    lo, hi = SESSIONS.get(kind, SESSIONS["gold"])
+    if mins < lo:
+        return False, f"خارج السيولة: يفتح {lo // 60:02d}:{lo % 60:02d} UTC"
+    if mins >= hi:
+        return False, "انتهت جلسة نيويورك: بلا دخول جديد"
+    label = "تداخل لندن/نيويورك" if (kind == "gold" and 12 * 60 <= mins < 16 * 60) else ("نيويورك" if mins >= 13 * 60 else "لندن")
+    return True, label
+
+
+def is_flat(highs, lows, recent=12):
+    """سوق راكد: متوسط مدى آخر 12 شمعة أقل من نصف متوسط المدى الأطول."""
+    rng = [h - l for h, l in zip(highs, lows)]
+    if len(rng) < recent + 20:
+        return False
+    return (sum(rng[-recent:]) / recent) < 0.5 * (sum(rng) / len(rng))
