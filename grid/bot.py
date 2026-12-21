@@ -66,7 +66,7 @@ class GridBot:
 
     @property
     def rr(self):                 # نسبة الهدف إلى الوقف (3 = 1:3)، 0 = الهدف القديم عند المتوسط
-        return self._setting(f"{self.key}_rr", 3.0, 0, 10)
+        return self._setting(f"{self.key}_rr", 0.0, 0, 10)
 
     @property
     def own_on(self):
@@ -74,7 +74,7 @@ class GridBot:
 
     @property
     def session_filter(self):
-        return self.store.meta_get(f"{self.key}_session", False) is True
+        return self.store.meta_get(f"{self.key}_session", True) is not False
 
     @property
     def kind(self):
@@ -278,16 +278,18 @@ class GridBot:
 
         swing_low, swing_high = G.swing_levels(highs, lows)
         macd_now, macd_prev = G.macd(closes), G.macd(closes[:-1])
+        if poss and self.session_filter:
+            burst = G.session_burst(t, self.kind)
+            if burst and G.flips_with_liquidity(poss[0]["side"], self.trend, price, sma, macd_now, macd_prev):
+                self.j.event("grid_close", why=f"{burst}: الاتجاه انقلب مع السيولة، إغلاق للدخول معها")
+                for p in poss:
+                    self._close(p, "liquidity")
+                self.state["decision"] = f"{burst}: أُغلقت الصفقات لتغيّر الاتجاه"
+                return
         if not poss:
-            if self.session_filter:
+            if self.session_filter:                       # معلومة فقط: لا تمنع الدخول
                 ok, why = G.session_state(t, self.kind)
-                if not ok:
-                    self.state["decision"] = "⏸ " + why
-                    return
-                if G.is_flat(highs, lows):
-                    self.state["decision"] = "⏸ سوق راكد (تذبذب ضعيف): انتظار"
-                    return
-                self.state["session"] = why
+                self.state["session"] = why + (" · سوق راكد" if G.is_flat(highs, lows) else "")
             side, sl, tp = G.entry_signal(price, upper, sma, lower, self.trend, macd_now, macd_prev, a, swing_low, swing_high)
             if side:
                 self.state["decision"] = f"دخول {side} @ {price:.2f}"

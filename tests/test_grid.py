@@ -249,11 +249,21 @@ def test_session_filter_and_flat_detection():
     assert G.is_flat([r for r in wide], [0.0] * 60) is True and G.is_flat([2.0] * 60, [0.0] * 60) is False
 
 
-def test_session_filter_blocks_new_entry_outside_hours(env):
+def test_session_awareness_never_blocks_entry(env):
     ex, st, bot, clock, on = env
-    st.meta_set("grid_session", True)                 # 1_700_100_000 = الثلاثاء 22:00 UTC: خارج الجلسة
+    st.meta_set("grid_session", True)                 # 22:00 UTC خارج الجلسة، ومع ذلك يدخل
     _step(clock, bot)
-    assert ex.placed == [] and "⏸" in bot.state["decision"]
+    assert len(ex.placed) == 1
+
+
+def test_liquidity_flip_logic():
+    import calendar
+    from grid import logic as G
+    ts = calendar.timegm((2026, 12, 21, 8, 0, 0))
+    assert G.session_burst(ts) == "افتتاح لندن" and G.session_burst(ts + 3 * 3600) is None
+    assert G.flips_with_liquidity("sell", "UP", 101, 100, 2, 1) is True
+    assert G.flips_with_liquidity("sell", "UP", 99, 100, 2, 1) is False
+    assert G.flips_with_liquidity("buy", "UP", 101, 100, 2, 1) is False
 
 
 def test_rr_target_is_multiple_of_stop_and_basket_close_disabled(env):

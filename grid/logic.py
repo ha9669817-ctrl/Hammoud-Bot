@@ -164,3 +164,28 @@ def is_flat(highs, lows, recent=12):
     if len(rng) < recent + 20:
         return False
     return (sum(rng[-recent:]) / recent) < 0.5 * (sum(rng) / len(rng))
+
+
+BURST_MIN = 90
+BURST_STARTS = {"gold": (7 * 60, 13 * 60 + 30), "index": (13 * 60 + 30,)}
+
+
+def session_burst(ts, kind="gold"):
+    """اسم افتتاح السيولة إن كنا في أول 90 دقيقة منه، وإلا None (UTC، تقريبي)."""
+    t = time.gmtime(ts)
+    if t.tm_wday >= 5:
+        return None
+    mins = t.tm_hour * 60 + t.tm_min
+    for st in BURST_STARTS.get(kind, ()):
+        if 0 <= mins - st < BURST_MIN:
+            return "افتتاح لندن" if st < 12 * 60 else "افتتاح نيويورك"
+    return None
+
+
+def flips_with_liquidity(side, trend, price, sma, macd_now, macd_prev):
+    """صفقتنا عكس الاتجاه والزخم يؤكد الاتجاه الجديد؟"""
+    if side == "sell" and trend in ("UP", "EARLY_UP"):
+        return macd_now > macd_prev and price > sma
+    if side == "buy" and trend in ("DOWN", "EARLY_DOWN"):
+        return macd_now < macd_prev and price < sma
+    return False
