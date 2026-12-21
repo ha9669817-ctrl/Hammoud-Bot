@@ -114,7 +114,7 @@ def _m5_dip(n=60):
 @pytest.fixture
 def env(tmp_path):
     ex, st, clock, on = FakeEx(), Store(), {"t": 1_700_100_000.0}, {"v": True}
-    st.meta_set("grid_session", False); st.meta_set("grid_rr", 0)
+    st.meta_set("grid_session", False); st.meta_set("grid_rr", 0); st.meta_set("grid_safety", True)
     ex.rows["M5"] = _m5_dip()
     ex.rows["H1"] = [(i, 1, 1, 1, 100.0 + i * 0.1) for i in range(250)]
     ex.rows["M15"] = [(i, 1, 1, 1, 100.0 + i * 0.1) for i in range(250)]
@@ -313,7 +313,26 @@ def test_basket_defaults_per_bot(env):
 
 def test_buy_skipped_when_two_frames_are_bearish(env):
     ex, st, bot, clock, on = env
+    st.meta_set("grid_guard", True)
     dn = [(i, 1, 1, 1, 400.0 - i * 0.5) for i in range(250)]
     ex.rows["M15"] = dn                                  # M15 + M5 (الهابط) ضد الشراء
     _step(clock, bot, dt=61)
     assert ex.placed == [] and "الفريمات" in bot.state["decision"]
+
+
+def test_target_is_at_least_1_5x_the_stop(env):
+    ex, st, bot, clock, on = env
+    _step(clock, bot)
+    side, lots, sl, tp = ex.placed[0]
+    entry = ex.rows["M5"][-1][4]
+    assert abs(tp - entry) >= 1.5 * abs(entry - sl) - 0.01
+
+
+def test_no_self_initiated_closes_by_default(env):
+    ex, st, bot, clock, on = env
+    st.meta_set("grid_safety", False)
+    ex.balance = ex.equity = 100.0
+    ex.pos.append({"ticket": 501, "symbol": "XAUUSDm", "side": "buy", "volume": 0.05, "openPrice": 100.0, "profit": -80.0})
+    bot.tickets.add("501")
+    _step(clock, bot)
+    assert ex.closed == []                              # الدروداون الكبير لا يغلق شيئاً: الوقف أو إجمالي السلة فقط

@@ -71,12 +71,20 @@ class GridBot:
         return self._setting(f"{self.key}_rr", 0.0, 0, 10)
 
     @property
+    def safety(self):             # إغلاقات البوت الذاتية (قاطع دروداون/طوارئ/إغلاق جهة عند المتوسط): افتراضياً مطفأة
+        return self.store.meta_get(f"{self.key}_safety", False) is True
+
+    @property
+    def guard(self):              # منع الدخول عكس الفريمات: افتراضياً مطفأ
+        return self.store.meta_get(f"{self.key}_guard", False) is True
+
+    @property
     def own_on(self):
         return self.store.meta_get(f"{self.key}_enabled", True) is not False
 
     @property
     def session_filter(self):
-        return self.store.meta_get(f"{self.key}_session", True) is not False
+        return self.store.meta_get(f"{self.key}_session", False) is True
 
     @property
     def kind(self):
@@ -234,7 +242,7 @@ class GridBot:
         self.day_profit = round(bal_usd - self.day_start, 2)
         dd = (self.peak - equity) / self.peak * 100 if self.peak > 0 else 0.0
         self.state["dd"] = round(dd, 2)
-        if dd >= G.MAX_DD_PCT and poss:
+        if self.safety and dd >= G.MAX_DD_PCT and poss:
             self.j.event("grid_close", why=f"قاطع الدروداون {dd:.1f}%")
             for p in poss:
                 self._close(p, "dd")
@@ -254,7 +262,7 @@ class GridBot:
                 except Exception as e:
                     self.j.event("error", where="grid", error=f"تريلينغ: {str(e)[:120]}")
         total = sum(p["profit"] for p in poss)
-        if poss and total < 0 and abs(total) >= balance * self.mult * G.EMERGENCY_SL_PCT / 100.0:
+        if self.safety and poss and total < 0 and abs(total) >= balance * self.mult * G.EMERGENCY_SL_PCT / 100.0:
             self.j.event("grid_close", why=f"حماية السلة الطارئة {total:.0f}")
             for p in poss:
                 self._close(p, "emergency")
@@ -290,6 +298,8 @@ class GridBot:
 
         # 5) جني السلة
         act = None if self.rr > 0 else G.basket_action([{"side": p["side"], "profit": p["profit"]} for p in poss], price, sma, self.basket_tp * 100)
+        if act in ("buys", "sells") and not self.safety:
+            act = None                                   # لا إغلاق عند المتوسط: فقط الوقف أو إجمالي السلة
         if act:
             self.j.event("grid_close", why=f"سلة: {act}")
             for p in poss:
@@ -320,7 +330,7 @@ class GridBot:
             if side:
                 want = 1 if side == "buy" else -1
                 votes = [G.frame_vote(closes), G.frame_vote(self._m15c), G.frame_vote(self._h1c)]
-                if sum(1 for v in votes if v == -want) >= 2:
+                if self.guard and sum(1 for v in votes if v == -want) >= 2:
                     self.state["decision"] = f"تخطي {side}: الفريمات (5د/15د/1س) عكس الصفقة"
                     return
                 self.state["decision"] = f"دخول {side} @ {price:.2f}"
@@ -331,12 +341,13 @@ class GridBot:
                 bal = _f(info.get("balance")) / (1 if self.mult == 100 else 100)
                 self.cap = G.levels_for_risk(self.base_lot, abs(price - sl), bal, step=self.step, contract=self.contract)
                 tp_d, sl_d = abs(tp - price), abs(price - sl)
-                if tp_d < sl_d:                                  # الهدف أقرب من الوقف: نقرّب الوقف إلى 1:1 بلا شبكة، أو نتخطى
-                    if tp_d < 1.0 * a:
-                        self.state["decision"] = "تخطي: الهدف قريب جداً مقابل الوقف"
+                if sl_d * G.MIN_RR > tp_d:                       # قاعدة: الهدف أكبر من الوقف (≥ 1.5×)
+                    sl_d = tp_d / G.MIN_RR
+                    if sl_d < 0.7 * a:
+                        self.state["decision"] = "تخطي: الهدف قريب، ما يتسع لوقف منطقي بنسبة 1:1.5"
                         return
-                    sl = price - tp_d if side == "buy" else price + tp_d
-                    self.cap = 1
+                    sl = price - sl_d if side == "buy" else price + sl_d
+                    self.cap = max(1, min(self.cap, 1 + int(sl_d * 0.8 / self.step)))   # الشبكة فقط ما دام الوقف يغطيها
                 self.state["decision"] += f" · وقف {abs(price - sl):.1f} · حتى {self.cap} صفقات"
                 if self.rr > 0:
                     d = abs(price - sl) * self.rr

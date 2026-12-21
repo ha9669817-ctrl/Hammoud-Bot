@@ -160,6 +160,11 @@ def boot():
                     store.meta_set(gk + "_rr", 0.0)
                     store.meta_set(gk + "_basket_tp", usd)
                 store.meta_set("grid_defaults_v3", True)
+            if not store.meta_get("grid_defaults_v4", False):     # طلب المالك: بلا سيولة/إغلاقات ذاتية، الوقف أو إجمالي السلة فقط
+                for gk in ("grid", "grid2"):
+                    store.meta_set(gk + "_session", False)
+                    store.meta_set(gk + "_safety", False)
+                store.meta_set("grid_defaults_v4", True)
             threading.Thread(target=_loop, args=(bot,), daemon=True).start()
             SB.update(bot=bot, error=None, stage="تعمل")
             _log("اكتمل التشغيل")

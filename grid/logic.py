@@ -166,6 +166,7 @@ def is_flat(highs, lows, recent=12):
     return (sum(rng[-recent:]) / recent) < 0.5 * (sum(rng) / len(rng))
 
 
+MIN_RR = 1.5
 BURST_MIN = 90
 BURST_STARTS = {"gold": (7 * 60, 13 * 60 + 30), "index": (13 * 60 + 30,)}
 
