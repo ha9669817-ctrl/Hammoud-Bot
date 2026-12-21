@@ -46,6 +46,7 @@ class GridBot:
         self.day_profit = 0.0
         self.cap = int(saved.get("cap") or G.MAX_LEVELS)
         self.last_profit = {str(k): float(v) for k, v in (saved.get("last_profit") or {}).items()}
+        self._h1c, self._m15c = [], []
         self.trend, self._trend_t, self._last, self._fail_until, self._miss = "NONE", 0.0, 0.0, 0.0, {}
         self.state = {"decision": "—", "error": None, "positions": [], "basket": 0.0, "dd": 0.0, "price": None, "bands": None}
 
@@ -78,7 +79,7 @@ class GridBot:
 
     @property
     def kind(self):
-        return "index" if "30" in str(self.symbol) or "US" in str(self.symbol).upper() else "gold"
+        return "index" if str(self.symbol).upper().startswith(("US", "DJ", "WS", "NAS", "SPX")) else "gold"
 
     @property
     def contract(self):
@@ -175,6 +176,35 @@ class GridBot:
             self.state["error"] = f"فشل الفتح: {str(e)[:100]}"
             return False
 
+    def _liquidity(self, poss, enabled, t, highs, lows, closes, price, a, sma):
+        """سحب سيولة قوي (في افتتاح لندن/نيويورك) يؤكده فريمان على الأقل: يغلق الصفقات المعاكسة ويدخل فوراً مع السيولة."""
+        burst = G.session_burst(t, self.kind)
+        if not burst:
+            return False
+        d = G.liquidity_sweep(highs, lows, closes, a)
+        if not d or not G.mtf_confirms(d, closes, self._m15c, self._h1c):
+            return False
+        against = [p for p in poss if p["side"] != d]
+        if against:
+            self.j.event("grid_close", why=f"{burst}: سحب سيولة {d} قوي عكس الصفقات، إغلاق والدخول معه")
+            for p in against:
+                self._close(p, "liquidity")
+        elif poss:
+            return False                                   # صفقاتنا أصلاً مع السيولة
+        if not enabled or (self.daily_target > 0 and self.day_profit >= self.daily_target) or t < self.cooldown_until:
+            return bool(against)
+        if self.fixed_step is None:
+            self.step = round(1.5 * a, 2)
+        sl = G.smart_stop(d, price, a, highs, lows, self.step)
+        dist = abs(price - sl)
+        rr = self.rr or 2.0                                # هدف أوضح من المتوسط لأن الدخول مع زخم
+        tp = price + dist * rr if d == "buy" else price - dist * rr
+        bal = _f(self.ex.client.account_info().get("balance")) / (1 if self.mult == 100 else 100)
+        self.cap = G.levels_for_risk(self.base_lot, dist, bal, step=self.step, contract=self.contract)
+        self.state["decision"] = f"{burst}: سحب سيولة {d}، دخول مع السيولة · وقف {dist:.1f} · هدف 1:{rr:g}"
+        self._open(d, self.base_lot, sl, tp, "liquidity")
+        return True
+
     # ---------- دورة واحدة ----------
     def tick(self):
         t = self.now()
@@ -239,6 +269,7 @@ class GridBot:
             tr = G.classify_trend(h1, m15)
             if tr:
                 self.trend = tr
+            self._h1c, self._m15c = h1, m15
 
         # 4) شموع M5
         rows = self.ex.candle_rows("M5", 60, self.symbol)
@@ -250,6 +281,8 @@ class GridBot:
         upper, sma, lower = G.bollinger(closes)
         a = G.atr(highs, lows, closes)
         self.state.update(price=price, bands=[round(lower, 2), round(sma, 2), round(upper, 2)], trend=self.trend)
+        if self.session_filter and self._liquidity(poss, enabled, t, highs, lows, closes, price, a, sma):
+            return
         if (highs[-1] - lows[-1]) > a * G.SPIKE_MULT:
             self.state["decision"] = "شمعة شاذة: تجاهل"
             return
@@ -278,14 +311,6 @@ class GridBot:
 
         swing_low, swing_high = G.swing_levels(highs, lows)
         macd_now, macd_prev = G.macd(closes), G.macd(closes[:-1])
-        if poss and self.session_filter:
-            burst = G.session_burst(t, self.kind)
-            if burst and G.flips_with_liquidity(poss[0]["side"], self.trend, price, sma, macd_now, macd_prev):
-                self.j.event("grid_close", why=f"{burst}: الاتجاه انقلب مع السيولة، إغلاق للدخول معها")
-                for p in poss:
-                    self._close(p, "liquidity")
-                self.state["decision"] = f"{burst}: أُغلقت الصفقات لتغيّر الاتجاه"
-                return
         if not poss:
             if self.session_filter:                       # معلومة فقط: لا تمنع الدخول
                 ok, why = G.session_state(t, self.kind)

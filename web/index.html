@@ -158,7 +158,7 @@ async function load(){
       <label class="mut">إجمالي السلة $<input id="${k}Tp" type="number" step="0.5" min="0.1" style="width:80px" value="${g.basket_tp}"></label>
       <label class="mut">الهدف اليومي $<input id="${k}Day" type="number" step="1" min="0" placeholder="0 = بلا" style="width:90px" value="${g.daily_target||""}"></label>
       <label class="mut">الهدف 1: (0 = إجمالي السلة)<input id="${k}Rr" type="number" step="0.5" min="0" max="10" style="width:70px" value="${g.rr}"></label>
-      <label class="mut" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="${k}Ses" ${g.session_filter?"checked":""}>وعي الجلسات (يتأقلم مع افتتاح السيولة، ولا يمنع الدخول)</label>
+      <label class="mut" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="${k}Ses" ${g.session_filter?"checked":""}>وعي السيولة (عند افتتاح لندن/نيويورك يحلل الفريمات ويدخل مع سحب السيولة)</label>
       <button class="sec" onclick="gSave('${k}')">حفظ</button></div>
       <div class="grid">${cell("اتجاه H1",esc(g.trend||"—"))}${cell("أقصى صفقات",g.cap)}${cell("الخطوة",g.step)}${cell("خسائر متتالية",(g.streak||0)+" / 3")}${cell("ربح اليوم",Number(g.day_profit||0).toFixed(2)+"$")}${cell("ربح السلة",(g.basket_usd!=null?g.basket_usd.toFixed(2):"—")+"$")}${cell("التراجع",g.dd!=null?Number(g.dd).toFixed(1)+"%":"—")}${cell("ربح/خسارة",g.wins+" / "+g.losses)}${cell("صافي تقديري",Number(g.pnl_usd||0).toFixed(2)+"$")+cell("الجلسة",esc(g.session||(g.session_filter?"—":"الفلتر مطفأ")))}</div>
       <div class="mut" style="margin-top:6px">${esc(g.decision||"")}</div><div class="bad mut">${esc(g.error||"")}</div>${pos}<div style="margin-top:8px">${ev}</div></div>`;}).join("");

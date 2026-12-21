@@ -189,3 +189,36 @@ def flips_with_liquidity(side, trend, price, sma, macd_now, macd_prev):
     if side == "buy" and trend in ("DOWN", "EARLY_DOWN"):
         return macd_now < macd_prev and price < sma
     return False
+
+
+def liquidity_sweep(highs, lows, closes, a, lookback=20, min_mult=1.2, max_mult=4.0):
+    """سحب سيولة قوي على الشمعة الجارية: كسر أعلى/أدنى 20 شمعة بشمعة كبيرة وإغلاق خلف المستوى.
+    يعيد اتجاه السيولة 'buy' (كسر للأعلى) أو 'sell' (كسر للأسفل) أو None."""
+    if len(closes) < lookback + 2 or a <= 0:
+        return None
+    rng = highs[-1] - lows[-1]
+    if not (min_mult * a <= rng <= max_mult * a):
+        return None
+    if closes[-1] > max(highs[-1 - lookback:-1]):
+        return "buy"
+    if closes[-1] < min(lows[-1 - lookback:-1]):
+        return "sell"
+    return None
+
+
+def frame_vote(closes):
+    """+1 صاعد / -1 هابط / 0 غير واضح لفريم واحد (السعر مقابل EMA20 وزخم MACD)."""
+    if len(closes) < 40:
+        return 0
+    e, m, mp = ema(closes, 20), macd(closes), macd(closes[:-1])
+    if closes[-1] > e and m >= mp:
+        return 1
+    if closes[-1] < e and m <= mp:
+        return -1
+    return 0
+
+
+def mtf_confirms(direction, m5, m15, h1, need=2):
+    """هل ≥ need من الفريمات (M5/M15/H1) تؤيد اتجاه السيولة؟"""
+    want = 1 if direction == "buy" else -1
+    return sum(1 for c in (m5, m15, h1) if frame_vote(c) == want) >= need

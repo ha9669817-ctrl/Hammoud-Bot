@@ -256,14 +256,34 @@ def test_session_awareness_never_blocks_entry(env):
     assert len(ex.placed) == 1
 
 
-def test_liquidity_flip_logic():
+def test_liquidity_sweep_and_mtf_vote():
     import calendar
     from grid import logic as G
     ts = calendar.timegm((2026, 12, 21, 8, 0, 0))
     assert G.session_burst(ts) == "افتتاح لندن" and G.session_burst(ts + 3 * 3600) is None
-    assert G.flips_with_liquidity("sell", "UP", 101, 100, 2, 1) is True
-    assert G.flips_with_liquidity("sell", "UP", 99, 100, 2, 1) is False
-    assert G.flips_with_liquidity("buy", "UP", 101, 100, 2, 1) is False
+    hi, lo, cl = [101.0] * 30, [99.0] * 30, [100.0] * 30
+    hi[-1], lo[-1], cl[-1] = 104.0, 100.2, 103.8              # كسر للأعلى بشمعة كبيرة
+    assert G.liquidity_sweep(hi, lo, cl, 1.0) == "buy"
+    cl[-1] = 100.5
+    assert G.liquidity_sweep(hi, lo, cl, 1.0) is None
+    up = [100 + i * 0.5 for i in range(80)]
+    assert G.frame_vote(up) == 1 and G.mtf_confirms("buy", up, up, [1.0] * 80) is True and G.mtf_confirms("sell", up, up, up) is False
+
+
+def test_liquidity_closes_opposite_and_enters_fast(env):
+    import calendar
+    ex, st, bot, clock, on = env
+    st.meta_set("grid_session", True)
+    clock["t"] = calendar.timegm((2026, 12, 21, 8, 0, 0))
+    ex.pos.append({"ticket": 700, "symbol": "XAUUSDm", "side": "sell", "volume": 0.05, "openPrice": 100.0, "profit": 1.0})
+    bot.tickets.add("700")
+    rows = [(i, 100, 101.0, 99.0, 100.0) for i in range(59)] + [(59, 100.0, 104.0, 99.5, 103.8)]
+    ex.rows["M5"] = rows
+    up = [(i, 1, 1, 1, 100.0 + i * 0.5) for i in range(250)]
+    ex.rows["H1"] = ex.rows["M15"] = up
+    for _ in range(2):
+        _step(clock, bot, dt=61)
+    assert 700 in ex.closed and any(o[0] == "buy" for o in ex.placed)
 
 
 def test_rr_target_is_multiple_of_stop_and_basket_close_disabled(env):
@@ -274,3 +294,10 @@ def test_rr_target_is_multiple_of_stop_and_basket_close_disabled(env):
     sl, tp = ex.placed[0][2], ex.placed[0][3]
     entry = ex.rows["M5"][-1][4]
     assert abs((tp - entry) / (entry - sl) - 3.0) < 0.05
+
+
+def test_symbol_kind_gold_is_not_index(env):
+    ex, st, bot, clock, on = env
+    assert bot.kind == "gold"
+    from grid.bot import GridBot
+    assert GridBot(ex, bot.j, st, lambda: True, symbol="US30m", key="g9").kind == "index"
