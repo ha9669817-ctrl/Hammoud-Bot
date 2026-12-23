@@ -23,7 +23,7 @@ H = {"X-Admin-Password": "pw"}
 def test_health_and_index(client):
     assert client.get("/health").json == {"ok": True}
     r = client.get("/")
-    assert r.status_code == 200 and "سكالب التقاطع" in r.get_data(as_text=True)
+    assert r.status_code == 200 and "مركز التداول" in r.get_data(as_text=True)
 
 
 def test_state_default_off(client):

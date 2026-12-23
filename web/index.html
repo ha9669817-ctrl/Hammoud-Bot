@@ -2,93 +2,147 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>سكالب التقاطع</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07090c">
+<title>مركز التداول · HAMAD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0a0d12;--bg2:#0f141b;--card:#131a23;--line:#222d3a;--tx:#e6edf5;--mut:#7f90a3;--ok:#2fd080;--bad:#ff5560;--warn:#f1b94a;--acc:#3b9cff;--glow:0 0 18px rgba(59,156,255,.35)}
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:radial-gradient(1200px 520px at 80% -10%,#10213a 0,transparent 60%),radial-gradient(900px 420px at 0% 110%,#0c2a22 0,transparent 55%),var(--bg);background-attachment:fixed;color:var(--tx);font:14px/1.6 system-ui,"Segoe UI",Tahoma,sans-serif;min-height:100vh}
-a{color:var(--acc);text-decoration:none}
-.bar{display:flex;align-items:center;gap:12px;padding:12px 18px;background:linear-gradient(#141c27ee,#0f151dee);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-.logo{width:32px;height:32px;border-radius:9px;background:conic-gradient(from 210deg,#3b9cff,#2fd080,#f1b94a,#3b9cff);box-shadow:var(--glow);animation:spin 9s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.bar h1{font-size:17px;margin:0;letter-spacing:.2px}.bar .sp{flex:1}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:var(--bg2);color:var(--mut)}
-.pill.on{color:var(--ok);border-color:rgba(47,208,128,.4);background:rgba(47,208,128,.08)}
-.wrap{max-width:1080px;margin:auto;padding:14px 14px 40px}
-h1,h2{font-weight:650}
-h2{font-size:13px;margin:0 0 12px;color:var(--mut);letter-spacing:.3px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+:root{--bg:#06080b;--s1:#0c1015;--s2:#11161d;--s3:#171e27;--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--tx:#e9eef5;--mut:#8995a6;--dim:#5b6676;
+--ok:#35d6a0;--bad:#ff6b81;--warn:#f0b85a;--acc:#e6c27a;--blue:#74a7ff;--r:16px;--shadow:0 1px 0 rgba(255,255,255,.04) inset,0 24px 48px -24px rgba(0,0,0,.7);
+--sans:"IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.65 var(--sans);-webkit-font-smoothing:antialiased;min-height:100vh}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(900px 420px at 85% -8%,rgba(230,194,122,.09),transparent 60%),radial-gradient(800px 500px at 0% 100%,rgba(116,167,255,.07),transparent 60%)}
+a{color:inherit;text-decoration:none}
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh;position:relative}
+/* sidebar */
+.side{position:sticky;top:0;height:100vh;padding:22px 16px;border-inline-end:1px solid var(--line);background:linear-gradient(180deg,#0b0f14,#080b0f);display:flex;flex-direction:column;gap:6px}
+.brand{display:flex;align-items:center;gap:12px;padding:4px 8px 20px}
+.mark{width:38px;height:38px;border-radius:11px;background:linear-gradient(145deg,#f3d89b,#b78a3c);display:grid;place-items:center;color:#1a1306;font:700 17px var(--mono);box-shadow:0 8px 22px -6px rgba(230,194,122,.55)}
+.brand b{display:block;font-size:15px;letter-spacing:.2px}.brand span{font-size:11px;color:var(--dim);letter-spacing:.14em;text-transform:uppercase;font-family:var(--mono)}
+.nav a{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:11px;color:var(--mut);font-weight:500;transition:.18s}
+.nav a svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.nav a:hover{background:var(--s2);color:var(--tx)}.nav a.cur{background:linear-gradient(90deg,rgba(230,194,122,.14),transparent);color:var(--acc);box-shadow:inset -2px 0 0 var(--acc)}
+.side .foot{margin-top:auto;padding:12px;border:1px solid var(--line);border-radius:13px;background:var(--s1);font-size:12px;color:var(--mut)}
+.side .foot b{color:var(--warn);font-weight:600}
+/* main */
+.main{min-width:0;padding:0 28px 60px}
+.top{display:flex;align-items:center;gap:14px;padding:18px 0;position:sticky;top:0;z-index:6;background:linear-gradient(var(--bg) 70%,transparent);flex-wrap:wrap}
+.top h1{font-size:20px;margin:0;font-weight:600;letter-spacing:.1px}.top .sp{flex:1}
+.chips{display:flex;gap:6px}.chip{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--s1);font-size:12px;color:var(--dim);transition:.2s}
+.chip i{width:6px;height:6px;border-radius:50%;background:var(--dim)}.chip.act{color:var(--tx);border-color:rgba(53,214,160,.35);background:rgba(53,214,160,.07)}.chip.act i{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.clock{font:500 13px var(--mono);color:var(--mut);padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:var(--s1)}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;font-size:12.5px;border:1px solid var(--line);background:var(--s1);color:var(--mut);font-weight:500}
+.pill.on{color:var(--ok);border-color:rgba(53,214,160,.35);background:rgba(53,214,160,.07)}
+.wrap{max-width:1180px}
+/* cards */
+.card{background:linear-gradient(180deg,var(--s2),var(--s1));border:1px solid var(--line);border-radius:var(--r);padding:20px;margin:0 0 18px;box-shadow:var(--shadow);scroll-margin-top:84px;animation:rise .5s both}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+h2{font-size:13px;margin:0 0 16px;color:var(--mut);font-weight:600;letter-spacing:.04em;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h2:before{content:"";width:3px;height:14px;border-radius:2px;background:var(--acc)}
 .mut{color:var(--mut);font-size:12.5px}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-.card{background:linear-gradient(180deg,#151d27,#121921);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 8px 30px rgba(0,0,0,.25);animation:fade .4s}
-@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px}
-.grid>div,.hero>div{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.big{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
-.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-button{background:linear-gradient(135deg,#1c4f8f,#2a7be0);color:#fff;border:0;border-radius:10px;padding:9px 18px;font:600 13.5px inherit;cursor:pointer;transition:.18s;box-shadow:0 0 14px rgba(42,123,224,.25)}
-button:hover{transform:translateY(-1px);filter:brightness(1.1)}
-button.off{background:linear-gradient(135deg,#8f1c2c,#e03a4b);box-shadow:0 0 14px rgba(224,58,75,.25)}
-button.sec{background:var(--bg2);color:var(--tx);border:1px solid var(--line);box-shadow:none}
+.hero{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:14px}
+.hero>div,.grid>div{background:var(--s1);border:1px solid var(--line);border-radius:13px;padding:14px 16px}
+.hero .bal{grid-row:span 1;background:linear-gradient(160deg,rgba(230,194,122,.10),rgba(230,194,122,.02) 55%,var(--s1));border-color:rgba(230,194,122,.22)}
+.big{font:600 34px/1.15 var(--mono);letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.spark{display:block;width:100%;height:46px;margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.k{color:var(--dim);font-size:11.5px;letter-spacing:.03em}.v{font:600 17px var(--mono);font-variant-numeric:tabular-nums;margin-top:2px}
+.row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+button{background:linear-gradient(180deg,#f0d28f,#cfa24f);color:#1b1407;border:0;border-radius:11px;padding:10px 20px;font:600 13.5px var(--sans);cursor:pointer;transition:.18s;box-shadow:0 8px 20px -8px rgba(230,194,122,.55)}
+button:hover{transform:translateY(-1px);filter:brightness(1.07)}button:active{transform:none}
+button.off{background:linear-gradient(180deg,#ff8196,#e04861);color:#fff;box-shadow:0 8px 20px -8px rgba(255,107,129,.5)}
+button.sec{background:var(--s3);color:var(--tx);border:1px solid var(--line2);box-shadow:none}
 button:disabled{opacity:.5}
-select,input{background:var(--bg2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit}
-input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:var(--glow)}
-input{width:100%;max-width:240px}
-input[type=checkbox]{width:auto;accent-color:var(--acc)}
-label.mut{display:flex;flex-direction:column;gap:3px}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mut);margin-inline-end:6px}
-.dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok);animation:pulse 1.8s infinite}.dot.bad{background:var(--bad)}
-@keyframes pulse{50%{opacity:.45}}
-.sym{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg2)}
-.sym .h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
-.tag{display:inline-block;padding:1px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:var(--bg2)}
-.pips{display:flex;gap:4px;margin:6px 0}.pip{width:22px;height:6px;border-radius:3px;background:var(--line)}.pip.f{background:var(--bad)}
-table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start}th{color:var(--mut);font-weight:600;font-size:12px}
-.ev{padding:7px 0;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:8px;justify-content:space-between}.ev b{font-weight:600}
-.k{color:var(--mut);font-size:12px}.v{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+select,input{background:var(--s1);color:var(--tx);border:1px solid var(--line2);border-radius:11px;padding:10px 12px;font:13.5px var(--sans);transition:.15s}
+input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(230,194,122,.14)}
+input{width:100%;max-width:240px;font-family:var(--mono)}input[type=checkbox]{width:auto;accent-color:var(--acc)}
+label.mut{display:flex;flex-direction:column;gap:5px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--dim);margin-inline-end:8px}
+.dot.on{background:var(--ok);box-shadow:0 0 0 4px rgba(53,214,160,.15),0 0 12px var(--ok);animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.5}}
+.sym{border:1px solid var(--line);border-radius:13px;padding:14px;background:var(--s1)}.sym .h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.tag{display:inline-block;padding:2px 11px;border-radius:999px;font-size:11.5px;border:1px solid var(--line2);background:var(--s3);color:var(--mut)}
+.pips{display:flex;gap:5px;margin:8px 0}.pip{width:26px;height:5px;border-radius:3px;background:var(--s3)}.pip.f{background:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{padding:11px 8px;border-bottom:1px solid var(--line);text-align:start}th{color:var(--dim);font-weight:500;font-size:11.5px;letter-spacing:.05em}
+td{font-variant-numeric:tabular-nums}tr:hover td{background:rgba(255,255,255,.015)}
+.ev{padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;display:flex;gap:10px;justify-content:space-between}.ev:last-child{border:0}.ev b{font-weight:600}
+.warn.mut{padding:9px 12px;border:1px solid rgba(240,184,90,.3);background:rgba(240,184,90,.06);border-radius:10px;margin:8px 0}
 .sess{display:inline-flex;gap:6px;align-items:center;font-size:12px}
-@media(max-width:560px){.wrap{padding:10px}.big{font-size:22px}.bar h1{font-size:15px}}
+/* mobile */
+.tabs{display:none}
+@media(max-width:980px){.app{grid-template-columns:1fr}.side{display:none}.main{padding:0 14px 90px}.hero{grid-template-columns:1fr}.big{font-size:28px}
+.tabs{display:flex;position:fixed;inset:auto 0 0 0;z-index:9;background:rgba(9,12,16,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));justify-content:space-around}
+.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;color:var(--mut);padding:5px 10px;border-radius:10px}.tabs a svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.tabs a.cur{color:var(--acc)}
+.chips{display:none}}
+/* أرقام بإشارتها الصحيحة داخل واجهة RTL */
+.v,.big,td.ok,td.bad,.ev span.ok,.ev span.bad{direction:ltr;text-align:right;unicode-bidi:isolate}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div class="bar"><div class="logo"></div><h1>مركز التداول <span class="mut" id="ver"></span></h1><span class="sp"></span><span class="pill" id="hPill"><span class="dot" id="hDot"></span><span id="hTxt">—</span></span><a href="/backtest" class="pill">مختبر الاستراتيجيات ←</a></div>
-<div class="wrap">
-<div class="mut" style="margin-top:12px">حساب تجريبي فقط · HAMAD · بوت التقاطع: SMA 16/26 ودخول مبكر ووقف خلف القمم والقيعان ووقف متحرك بالدولار · بوتات الشبكة: بولنجر + شبكة مضاعفة بوعي بالجلسات.</div>
+<div class="app">
+<aside class="side">
+  <div class="brand"><div class="mark">H</div><div><b>مركز التداول</b><span>HAMAD · Terminal</span></div></div>
+  <nav class="nav">
+    <a href="#overview" class="cur"><svg viewBox="0 0 24 24"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg>نظرة عامة</a>
+    <a href="#grid"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>بوتات الشبكة</a>
+    <a href="#symbols"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>بوت التقاطع</a>
+    <a href="#trades"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>الصفقات</a>
+    <a href="#log"><svg viewBox="0 0 24 24"><path d="M12 8v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>السجل</a>
+    <a href="/backtest"><svg viewBox="0 0 24 24"><path d="M9 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-5-10V3M8 3h8"/></svg>مختبر الاختبار</a>
+    <a href="#settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.4 1a7 7 0 00-2-1.2L14 3h-4l-.5 2.7a7 7 0 00-2 1.2l-2.4-1-2 3.4 2 1.5a7 7 0 000 2.4l-2 1.5 2 3.4 2.4-1a7 7 0 002 1.2L10 21h4l.5-2.7a7 7 0 002-1.2l2.4 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>الإعدادات</a>
+  </nav>
+  <div class="foot"><b>حساب تجريبي</b><br>التنفيذ محصور بالديمو. لا يوجد ضمان للربح، والنتائج السابقة لا تتنبأ بالمستقبل.</div>
+</aside>
+<main class="main"><div class="wrap">
+<header class="top">
+  <h1 id="ttl">نظرة عامة</h1><span class="sp"></span>
+  <div class="chips" id="chips"><span class="chip" data-s="asia"><i></i>آسيا</span><span class="chip" data-s="london"><i></i>لندن</span><span class="chip" data-s="ny"><i></i>نيويورك</span></div>
+  <span class="clock" id="clock">--:--:--</span>
+  <span class="pill" id="hPill"><span class="dot" id="hDot" style="margin:0"></span><span id="hTxt">—</span></span>
+</header>
 
-<div class="card">
+<section class="card" id="overview">
   <div class="hero">
-    <div><div class="mut">الرصيد</div><div class="big" id="bal">—</div></div>
-    <div><div class="mut">الحالة</div><div class="big"><span class="dot" id="dot"></span><span id="st">—</span></div></div>
-    <div><div class="mut">الأخبار</div><div id="news" style="font-weight:600">—</div><div class="mut" id="news2"></div></div>
+    <div class="bal"><div class="k">الرصيد</div><div class="big" id="bal">—</div><svg class="spark" id="spark" viewBox="0 0 300 46" preserveAspectRatio="none"></svg><div class="mut" id="sparkTxt"></div></div>
+    <div><div class="k">الحالة</div><div class="big" style="font-size:24px;margin-top:8px"><span class="dot" id="dot"></span><span id="st" style="font-family:var(--sans)">—</span></div><div class="mut" id="ver" style="margin-top:6px"></div></div>
+    <div><div class="k">الأخبار</div><div id="news" style="font-weight:600;font-size:17px;margin-top:4px">—</div><div class="mut" id="news2"></div></div>
   </div>
-  <div class="row" style="margin-top:12px">
-    <input id="pw" type="password" placeholder="كلمة مرور الإدارة">
-    <select id="frSel" title="الفريم"><option value="auto">فريم تلقائي (5د ويصعد بعد 3 خسائر)</option><option value="M5">5 دقائق ثابت</option><option value="M15">15 دقيقة ثابت</option><option value="H1">ساعة ثابت</option></select>
-    <button id="bOn">تشغيل</button><button id="bOff" class="off">إيقاف</button><button id="bReset" class="sec">إعادة الفريمات لـ 5د</button>
+  <div class="row" style="margin-top:16px">
+    <label class="mut">كلمة مرور الإدارة<input id="pw" type="password" placeholder="••••••••"></label>
+    <label class="mut">فريم بوت التقاطع<select id="frSel" title="الفريم"><option value="auto">تلقائي (5د ويصعد بعد 3 خسائر)</option><option value="M5">5 دقائق ثابت</option><option value="M15">15 دقيقة ثابت</option><option value="H1">ساعة ثابت</option></select></label>
+    <button id="bOn">تشغيل التقاطع</button><button id="bOff" class="off">إيقاف</button><button id="bReset" class="sec">إعادة الفريمات لـ 5د</button>
   </div>
-  <div class="mut" id="msg" style="margin-top:6px"></div>
+  <div class="mut" id="msg" style="margin-top:8px"></div>
   <div class="mut" id="err"></div>
-</div>
+</section>
 
-<div class="card" id="gCard"><h2>بوتات الشبكة الاستراتيجية <span class="tag" id="gTag">متوقف</span></h2>
-  <div class="mut">بولنجر M5 + فلتر اتجاه H1 · شبكة مضاعفة ×1.4 · قيم الكود بالسنت (100 سنت = 1$) وتتحوّل للحساب الدولاري. تشغيلها يوقف بوت التقاطع، وتشغيل التقاطع يوقفها. أنت تحدد اللوت فقط، والبوت يحدد الوقف والهدف وعدد الصفقات. بعد 3 خسائر متتالية يوقف البوت نفسه ويبقى إيقافه إلى أن تشغّله من هنا.</div>
-  <div class="row" style="margin:8px 0"><button id="gOn">تشغيل الشبكة</button><button id="gOff" class="off">إيقاف</button></div>
-</div>
+<section class="card" id="grid"><h2>بوتات الشبكة الاستراتيجية <span class="tag" id="gTag">متوقف</span></h2>
+  <div class="mut" style="margin-bottom:12px">بولنجر M5 + فلتر اتجاه H1 · شبكة مضاعفة ×1.4 · القيم بالسنت (100 سنت = 1$) وتتحول للحساب الدولاري. تشغيلها يوقف بوت التقاطع والعكس. أنت تحدد اللوت وإجمالي السلة، والبوت يحدد الوقف تكتيكياً بحيث يكون الهدف ≥ 1.5× الوقف. بعد 3 خسائر متتالية يوقف الرمز نفسه.</div>
+  <div class="row"><button id="gOn">تشغيل الشبكة</button><button id="gOff" class="off">إيقاف</button></div>
+</section>
 <div id="gBots"></div>
 
-<div class="card"><h2>الرموز</h2><div class="grid" id="syms"></div></div>
+<section class="card" id="symbols"><h2>بوت التقاطع · الرموز</h2><div class="grid" id="syms"></div></section>
 
-<div class="card"><h2>آخر الصفقات</h2>
-  <table><thead><tr><th>الرمز</th><th>الاتجاه</th><th>الفريم</th><th>الربح</th><th>التالي</th></tr></thead><tbody id="trades"></tbody></table>
+<section class="card" id="trades"><h2>آخر الصفقات</h2>
+  <table><thead><tr><th>الرمز</th><th>الاتجاه</th><th>الفريم</th><th>الربح</th><th>التالي</th></tr></thead><tbody id="trades-b"></tbody></table>
   <div class="mut" id="noTrades">لا صفقات بعد.</div>
+</section>
+
+<section class="card" id="log"><h2>السجل</h2><div id="events"><div class="mut">—</div></div></section>
+
+<section class="card" id="settings"><h2>الإعدادات</h2><div class="mut" id="cfg">—</div><div class="mut" id="pers" style="margin-top:6px"></div></section>
+</div></main>
 </div>
-
-<div class="card"><h2>السجل</h2><div id="events"><div class="mut">—</div></div></div>
-
-<div class="card"><h2>الإعدادات</h2><div class="mut" id="cfg">—</div><div class="mut" id="pers" style="margin-top:6px"></div></div>
-
-</div>
+<nav class="tabs">
+  <a href="#overview" class="cur"><svg viewBox="0 0 24 24"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg>الرئيسية</a>
+  <a href="#grid"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>الشبكة</a>
+  <a href="#trades"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>الصفقات</a>
+  <a href="/backtest"><svg viewBox="0 0 24 24"><path d="M9 3v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-5-10V3M8 3h8"/></svg>المختبر</a>
+</nav>
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
@@ -120,9 +174,32 @@ function evText(e){
   if(e.event==="error")return `${a}: ${e.error||""}`;
   return a+s;
 }
+
+// ===== واجهة: ساعة وجلسات ورسم الرصيد =====
+function tickClock(){
+  const n=new Date(),u=n.getUTCHours()*60+n.getUTCMinutes();
+  $("clock").textContent=n.toLocaleTimeString("en-GB",{timeZone:"Asia/Riyadh"})+" الرياض";
+  const on={asia:u<8*60||u>=23*60,london:u>=7*60&&u<16*60,ny:u>=13*60+30&&u<20*60};
+  document.querySelectorAll(".chip").forEach(c=>c.classList.toggle("act",!!on[c.dataset.s]));
+}
+setInterval(tickClock,1000);tickClock();
+function spark(s){
+  const t=(s.trades||[]).slice().reverse().map(x=>Number(x.profit)||0);
+  if(t.length<2){$("spark").innerHTML="";$("sparkTxt").textContent="";return;}
+  let c=0;const pts=[0].concat(t.map(v=>c+=v)),mn=Math.min(...pts),mx=Math.max(...pts),rg=(mx-mn)||1;
+  const xy=pts.map((v,i)=>[i/(pts.length-1)*300,42-(v-mn)/rg*38]);
+  const d=xy.map((p,i)=>(i?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" ");
+  const col=c>=0?"#35d6a0":"#ff6b81";
+  $("spark").innerHTML=`<defs><linearGradient id="sg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs><path d="${d} L300 46 L0 46Z" fill="url(#sg)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linejoin="round"/>`;
+  $("sparkTxt").innerHTML=`صافي آخر ${t.length} صفقة (بوت التقاطع): <span class="${c>=0?"ok":"bad"}">${c.toFixed(2)}$</span>`;
+}
+const _nav=[...document.querySelectorAll(".nav a[href^='#'],.tabs a[href^='#']")];
+const _sec=_nav.map(a=>document.querySelector(a.getAttribute("href"))).filter(Boolean);
+const _names={overview:"نظرة عامة",grid:"بوتات الشبكة",symbols:"بوت التقاطع",trades:"الصفقات",log:"السجل",settings:"الإعدادات"};
+if("IntersectionObserver" in window){const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){_nav.forEach(a=>a.classList.toggle("cur",a.getAttribute("href")==="#"+e.target.id));$("ttl").textContent=_names[e.target.id]||"";}}),{rootMargin:"-30% 0px -60% 0px"});_sec.forEach(x=>io.observe(x));}
 async function load(){
   let s;try{s=await (await fetch("/api/state")).json();}catch(e){$("err").textContent="تعذّر الاتصال";return;}
-  $("ver").textContent=s.version||"";
+  $("ver").textContent=s.version||"";spark(s);
   $("bal").textContent=s.balance!=null?Number(s.balance).toFixed(2)+" $":"—";
   $("dot").className="dot"+(s.on?" on":"");
   $("st").textContent=s.on?"يعمل":"متوقف";
@@ -141,7 +218,7 @@ async function load(){
       <div class="mut">${esc(v.decision)}</div>
       <div class="mut">ربح ${v.wins} · خسارة ${v.losses} · صافي ${Number(v.pnl).toFixed(2)}$</div>
       ${v.error?`<div class="bad mut">${esc(v.error)}</div>`:""}</div>`;}).join("")||'<div class="mut">لا رموز بعد</div>';
-  $("trades").innerHTML=(s.trades||[]).map(t=>`<tr><td>${esc(t.symbol)}</td><td>${t.side==="buy"?"شراء":"بيع"}</td><td>${esc(t.tf)}</td><td class="${t.profit>0?"ok":"bad"}">${t.profit}$${t.src==="estimate"?" ~":""}</td><td>${esc(t.next_tf)}</td></tr>`).join("");
+  $("trades-b").innerHTML=(s.trades||[]).map(t=>`<tr><td>${esc(t.symbol)}</td><td>${t.side==="buy"?"شراء":"بيع"}</td><td>${esc(t.tf)}</td><td class="${t.profit>0?"ok":"bad"}">${t.profit}$${t.src==="estimate"?" ~":""}</td><td>${esc(t.next_tf)}</td></tr>`).join("");
   $("noTrades").style.display=(s.trades||[]).length?"none":"block";
   $("events").innerHTML=(s.events||[]).slice(0,40).map(e=>`<div class="ev"><span><b>${esc(AR[e.event]||e.event)}</b> ${esc(evText(e).replace(AR[e.event]||e.event,""))}</span><span class="mut">${esc((e.at||"").slice(11,19))}</span></div>`).join("")||'<div class="mut">—</div>';
   $("gTag").textContent=s.grid_on?"يعمل":"متوقف";$("gTag").style.color=s.grid_on?"var(--ok)":"";
